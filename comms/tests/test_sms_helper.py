@@ -371,6 +371,12 @@ def test_a_kept_reply_names_no_one_of_the_home_and_no_request(on, fake, phone, c
     assistant.keep_reply(row.pk, words, actor=on["owner"], about="my_home")
     row.refresh_from_db()
     assert "Marsh" not in row.reply
+    with system_access("t"):
+        person.display_name = person.legal_name = "Sam Marsh Jr."
+        person.save()
+    assistant.keep_reply(row.pk, "Sam Marsh Jr. owns it.", actor=on["owner"], about="my_home")
+    row.refresh_from_db()
+    assert row.reply == "(their household) owns it."
     client.force_login(on["board"])
     assert "divorce" not in client.get(reverse("assistant_asked")).content.decode()
 

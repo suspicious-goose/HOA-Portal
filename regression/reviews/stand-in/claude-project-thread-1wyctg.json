@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "f7c1e880a43b44fc1915c8eb0f9e64e5182d8226",
- "reviewed_at": "2027-01-02 16:34 UTC",
+ "reviewed_commit": "6d198314a76eb95cd13401b86bf78df5a74676c7",
+ "reviewed_at": "2027-01-02 17:54 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -719,6 +719,78 @@
    "title": "A lot's number before 'parking', 'guest' or a close range is still taken for a count",
    "file": "comms/own_home.py",
    "line": 79,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1101",
+   "severity": "medium",
+   "title": "One 'Contact X about ...' sentence switches off the check for that board member in the whole text",
+   "file": "comms/own_home.py",
+   "line": 567,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1102",
+   "severity": "medium",
+   "title": "An Article heading that wraps before the lots' numbers is still lost",
+   "file": "community/assistant.py",
+   "line": 857,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1103",
+   "severity": "medium",
+   "title": "The table check misses parcels, properties and houses, and rows that don't start with a bare number",
+   "file": "comms/own_home.py",
+   "line": 89,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1104",
+   "severity": "low",
+   "title": "An everyday surname that ends in s passes with a plain apostrophe",
+   "file": "comms/own_home.py",
+   "line": 582,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1105",
+   "severity": "low",
+   "title": "A household name that ends in a period stays in the reply the board reads",
+   "file": "community/assistant.py",
+   "line": 2388,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1121",
+   "severity": "low",
+   "title": "Common sentences with a range now become a link",
+   "file": "comms/own_home.py",
+   "line": 84,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1122",
+   "severity": "low",
+   "title": "A numbered step after a line that ends in 'home' or 'lot' is taken for a home's number",
+   "file": "comms/own_home.py",
+   "line": 458,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1123",
+   "severity": "low",
+   "title": "'Please contact X about violations' is held back",
+   "file": "comms/own_home.py",
+   "line": 564,
    "outcome": "fixed",
    "note": "fixed before the release, with tests"
   }

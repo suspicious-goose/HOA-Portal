@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68538
+# highest issued: UNIT-68554
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31904,3 +31904,19 @@ UNIT-68535: "comms/tests/test_own_home.py::test_an_articles_ordinary_heading_is_
 UNIT-68536: "comms/tests/test_own_home.py::test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal[Grant]"
 UNIT-68537: "comms/tests/test_own_home.py::test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal[Hill]"
 UNIT-68538: "comms/tests/test_own_home.py::test_a_home_sold_while_the_answer_is_made_is_not_told"
+UNIT-68539: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Contact Karen O'Malley about violations. Karen O'Malley's fence violation was fined.]"
+UNIT-68540: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt parcels.\\n7 Rear line\\n9 Side line]"
+UNIT-68541: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt properties.\\n7 Rear line\\n9 Side line]"
+UNIT-68542: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt lots.\\n- 7 Rear\\n- 9 Side]"
+UNIT-68543: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt lots.\\n(7) Rear\\n(9) Side]"
+UNIT-68544: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement: 7 to 10 feet.]"
+UNIT-68545: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Homes may be 1,800 to 2,400 square feet.]"
+UNIT-68546: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[For driveways, 10 to 20 feet is allowed.]"
+UNIT-68547: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Notice of an owners' meeting (\\xa7 5308(a): 10 to 60 days ahead) is mailed.]"
+UNIT-68548: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[The owner must:\\n1. Maintain the home\\n2. Mow the grass]"
+UNIT-68549: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[An application must show (1) the home (2) the fence.]"
+UNIT-68550: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Please contact Karen O'Malley about violations.]"
+UNIT-68551: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Questions? Contact Karen O'Malley about violations.]"
+UNIT-68552: "comms/tests/test_own_home.py::test_the_lots_an_article_names_in_its_heading_are_kept[ -DRAINAGE EASEMENTS ON LOTS\\n7 AND 9]"
+UNIT-68553: "comms/tests/test_own_home.py::test_the_lots_an_article_names_in_its_heading_are_kept[\\n-DRAINAGE EASEMENTS ON LOTS\\n7 AND 9]"
+UNIT-68554: "comms/tests/test_own_home.py::test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal[Banks]"

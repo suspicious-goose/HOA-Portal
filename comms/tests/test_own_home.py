@@ -612,6 +612,7 @@ def test_a_rule_goes_out(register, words):
 
 
 PASSAGES = [
+    "Contact Karen O'Malley about violations. Karen O'Malley's fence violation was fined.",
     "Lots subject to a drainage easement along the rear lot line: 7, 9, 15 and 22.",
     "Lots subject to a drainage easement along the rear lot line are 7, 9, 15 and 22.",
     "The following lots have a drainage easement: 7, 9 and 15.",
@@ -632,6 +633,11 @@ PASSAGES = [
     "Lots with an easement: 7,101,102",
     "Lots (1) and (2) are exempt.",
     "LOTS (1) AND (2) ARE EXEMPT.",
+    "Exempt parcels.\n7 Rear line\n9 Side line",
+    "Exempt properties.\n7 Rear line\n9 Side line",
+    "Exempt lots.\n- 7 Rear\n- 9 Side",
+    "Exempt lots.\n(7) Rear\n(9) Side",
+    "Lots with an easement: 7 to 10 feet.",
     "Homes (1) and (2) are exempt.",
     "Parcels (1) and (2) are exempt.",
     "Lot (1) has a drainage easement. Lot (2) has a sewer easement.",
@@ -672,6 +678,13 @@ def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(regist
 
 
 ORDINARY = [
+    "Homes may be 1,800 to 2,400 square feet.",
+    "For driveways, 10 to 20 feet is allowed.",
+    "Notice of an owners' meeting (\u00a7 5308(a): 10 to 60 days ahead) is mailed.",
+    "The owner must:\n1. Maintain the home\n2. Mow the grass",
+    "An application must show (1) the home (2) the fence.",
+    "Please contact Karen O'Malley about violations.",
+    "Questions? Contact Karen O'Malley about violations.",
     "Owners are subject to 68 Pa. C.S. 5101.",
     "A home is sold with the certificate of 68 Pa.C.S. \u00a7 5407.",
     "Homes must be at least 1,800 square feet.",
@@ -870,7 +883,10 @@ def test_a_passage_is_checked_with_what_stands_above_it(on, register, rows):
     assert any(own_home.tells_of_another(None, text) for text in texts)
 
 
-@pytest.mark.parametrize("title", ["Easements on Lots 7 and 9.", "LOTS SEVEN AND NINE"])
+@pytest.mark.parametrize(
+    "title",
+    ["Easements on Lots 7 and 9.", "LOTS SEVEN AND NINE", "DRAINAGE EASEMENTS ON LOTS\n7 AND 9"],
+)
 @pytest.mark.parametrize("gap", [" ", "\n"])
 def test_the_lots_an_article_names_in_its_heading_are_kept(on, next_door, fake, phone, title, gap):
     """From the document's own words: the heading used to be taken out of the library."""
@@ -901,7 +917,7 @@ def test_an_articles_ordinary_heading_is_still_left_out():
     assert [number for number, _ in assistant.split_sections(text)] == ["6.1"]
 
 
-@pytest.mark.parametrize("surname", ["Grant", "Hill"])
+@pytest.mark.parametrize("surname", ["Grant", "Hill", "Banks"])
 def test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal(on, next_door, surname):
     with system_access("t"):
         person = next_door["owner"].person
@@ -909,6 +925,7 @@ def test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal(on, nex
         person.save()
     held = lambda words: own_home.tells_of_another(on["owner"], words)  # noqa: E731
     assert held(f"{surname}'s fence was approved.")
+    assert surname != "Banks" or held("Banks' fence was approved.")
     assert held(f"{surname.upper()}'S VARIANCE WAS DENIED.")
     for fine in (
         "The board may grant access to the basin.",

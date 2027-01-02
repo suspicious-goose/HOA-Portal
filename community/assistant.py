@@ -834,6 +834,7 @@ HEADINGS = ("Article", "Part", "Chapter")
 PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
 
 
+_HOMES = re.compile(r"\b(?:lots?|units?|parcels?|homes?|houses|properties)\b", re.I)
 _HAS_NUMBER = re.compile(rf"\d|\b{NUMBER_WORD}\b", re.I)
 
 
@@ -854,11 +855,22 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
         out.append("\n")
         # "ARTICLE VII Easements on Lots 7 and 9" says whom the sections under it are about: kept.
         title = text[m.end(2) if m.group(1) else m.end(4) : m.end()]
-        if _HAS_NUMBER.search(title):
+        if _HAS_NUMBER.search(title) or _HOMES.search(title):
             out.append(f"{m.group(0).strip()}\n")
         pos = m.end()
     out.append(text[pos:])
     return "".join(out), marks
+
+
+def _worth_keeping(number: str, text: str) -> bool:
+    """A short piece is a leftover, unless it says which homes an Article is about; a heading
+    alone is kept only for that."""
+    if not number.startswith(HEADINGS):
+        return len(re.sub(r"\W", "", text)) >= 20
+    heading = ARTICLE.match(text)
+    body = text[heading.end() :].strip() if heading else text
+    words = text[heading.end(2) if heading.group(1) else heading.end(4) :] if heading else text
+    return bool(_HAS_NUMBER.search(words)) or len(re.sub(r"\W", "", body)) >= 20
 
 
 def split_sections(text: str) -> list[tuple[str, str]]:
@@ -891,9 +903,7 @@ def split_sections(text: str) -> list[tuple[str, str]]:
             stop = items[j + 1].start() if j + 1 < len(items) else len(body)
             piece = body[m.start() : stop].strip()
             pieces.extend((f"{number}({m.group(1)})", chunk) for chunk in _cut(piece))
-    return [
-        (n, t) for n, t in pieces if len(re.sub(r"\W", "", t)) >= 20 or ARTICLE.match(t.lstrip())
-    ]
+    return [(n, t) for n, t in pieces if _worth_keeping(n, t)]
 
 
 def _cut(text: str) -> list[str]:
@@ -2385,7 +2395,8 @@ def keep_reply(question_id: int | None, reply: str, *, actor, about: str = "") -
     if about in assistant_mine.OF_A_HOME:  # elsewhere a name is one that every owner reads
         for name in own_home.household(actor):
             for words in {name, plain(name)}:
-                reply = re.sub(rf"\b{re.escape(words)}\b", "(their household)", reply, flags=re.I)
+                said = re.escape(words.rstrip(".")) + (r"\.?" if words.endswith(".") else "")
+                reply = re.sub(rf"(?<!\w){said}(?!\w)", "(their household)", reply, flags=re.I)
     reply = re.sub(r"https?://\S+", "(link)", reply)
     homes = Lot.objects.for_user(actor).filter(pk__in=policy.roles_for(actor).account_lot_ids)
     for number, address in homes.values_list("number", "street_address"):

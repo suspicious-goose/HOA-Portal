@@ -73,6 +73,13 @@ _OF_LOTS = re.compile(
     r"owners?)\b",
     re.I,
 )
+_FIGURE = r"(?:\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
+_TO = r"(?:\s*(?:to|or|x|by)\s*|[-\u2013])"
+# "For driveways, 10 to 20 feet": a measure, unless lots are being listed.
+_ONE_RANGE = re.compile(rf"(?<=[:,]\s){_FIGURE}{_TO}(?={_FIGURE}{_UNIT})", re.I)
+_LISTING = re.compile(
+    r"\b(?:lots?|units?|parcels?)\b[^.;]*$|\b(?:homes?|houses|properties)\b[^.;]*:\s$", re.I
+)
 # Statutes and ranges of a measure.
 _CITED = re.compile(
     r"\$\s?\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|"
@@ -81,14 +88,15 @@ _CITED = re.compile(
     r"\b\d+(?=\s+(?:calendar|business|consecutive|off-street|full)\s+\w+|"
     r"\s+(?:parking\s+(?:spaces?|spots?)|guest\s+(?:passes|pass|cars?|spaces?)))|"
     r"\b\d+\s+pa\.?\s*c\.?\s*s\.?(?:\s*a\.?)?\s*(?:\u00a7+|sections?|sec\.)?\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))*"
-    rf"|(?<![:,]\s)\b\d+(?:\.\d+)?(?:\s*(?:to|or|x|by)\s*|[-\u2013])(?=\d+(?:\.\d+)?{_UNIT})"
+    rf"|(?<![:,]\s)(?<!\d,)\b{_FIGURE}{_TO}(?={_FIGURE}{_UNIT})"
     r"|\b\d+\.\d+(?:\.\d+)*(?:\([a-z0-9]+\))*|\b\w+\s*\(\d+\)\s*(?=(?:" + _UNIT[3:-1] + r"))",
     re.I,
 )
 # A table under a heading about lots: two rows that begin with a number.
 _TABLE = re.compile(
-    rf"\b(?:lots?|units?|homes?|owners?)\b[^\n]*\n(?:[^\n]*\n){{0,2}}?"
-    rf"\s*\d{{1,4}}[a-z]?\b(?!{_UNIT})[^\n]*\n\s*\d{{1,4}}[a-z]?\b(?!{_UNIT})",
+    r"\b(?:lots?|units?|parcels?|homes?|houses|properties|owners?)\b[^\n]*\n(?:[^\n]*\n){0,2}?"
+    rf"\s*(?:[-*|(\u2022]\s*)?\d{{1,4}}[a-z]?\b(?!{_UNIT})[^\n]*\n"
+    rf"\s*(?:[-*|(\u2022]\s*)?\d{{1,4}}[a-z]?\b(?!{_UNIT})",
     re.I,
 )
 # What a sentence about somebody's home is about.
@@ -455,8 +463,11 @@ def _without_item_numbers(text: str) -> str:
     for mark in marks:
         run = []
         for found in re.finditer(mark, text):
-            if _A_HOME_BEFORE.search(text[: found.start()]):
-                continue  # "HOMES (1) and (2)": the homes' own numbers
+            # "HOMES (1) and (2)": the homes' own numbers; not "1. Maintain the home\n2. Mow".
+            before = text[: found.start(1)].removesuffix("(")
+            on_a_new_line = mark is marks[0] and "\n" in before[len(before.rstrip()) :]
+            if not run and not on_a_new_line and _A_HOME_BEFORE.search(before):
+                continue
             if int(found.group(1)) == len(run) + 1:
                 run.append(found)
         if len(run) >= 2:
@@ -474,6 +485,9 @@ def _lists_lots(said: str) -> bool:
     for sentence in re.split(r"(?<=[.;])(?<!\d\.)\s", _CITED.sub(" ", said)):
         if not _OF_LOTS.search(sentence):
             continue
+        ranges = list(_ONE_RANGE.finditer(sentence))
+        if len(ranges) == 1 and not _LISTING.search(sentence[: ranges[0].start()]):
+            sentence = _ONE_RANGE.sub(" ", sentence)
         if re.search(r"\b(?:lots|units|parcels)\b[^:]*:\s*\d{1,4}/\d{1,4}\b", sentence, re.I):
             return True
         if re.search(r"\d", _numbers_out(sentence)) or several.search(sentence):
@@ -561,15 +575,17 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
             ):
                 return True
             if known:  # a board member's name, unless it is about their own home
-                general = rf"\bcontact\s+(?:\w+\s+)?{w}(?:\s+[\w'-]+)?\s+(?:about|with|for|on)\s+"
-                general += r"(?!(?:the|her|his|their|a|an)\b)"
-                if re.search(rf"(?:^|[.;:]\s){general}", said, re.I):
-                    continue
+                general = (
+                    r"(?:^|[.;:?!\n]\s*)(?:for\s+[\w ]+,\s*)?(?:please\s+|you\s+(?:can|may)\s+)?"
+                )
+                general += rf"contact\s+(?:\w+\s+)?{w}(?:\s+[\w'-]+)?\s+(?:about|with|for|on)\s+"
+                general += r"(?!(?:the|her|his|their|a|an)\b)\w+"
+                rest = re.sub(general, ". ", said, flags=re.I)  # only these words are cleared
                 if re.search(
                     rf"\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"
                     rf"\b(?:fined|granted|denied|sued|warned)\s+(?:\w+\s+)?{w}\b|"
                     rf"\b{_MATTER}\b[^.;\n]{{0,30}}\b(?:of|for|by|from|at)\s+(?:\w+\s+)?{w}\b",
-                    said,
+                    rest,
                     re.I if key not in _EVERYDAY else 0,
                 ):
                     return True
@@ -579,7 +595,8 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
             if key in _EVERYDAY or key in streets or key in assistant.COMMON:
                 # "Grant's fence was approved", never "grant access" or "the park's hours".
                 named = rf"(?:{_spelled(word.capitalize())}|{_spelled(word.upper())})"
-                if re.search(rf"\b{named}(?:'s|'S|s'|S')\s[^.;\n]{{0,40}}\b(?i:{_MATTER})\b", said):
+                whose = rf"\b{named}(?:'s|'S|s'|S'|(?<=[sS])')"
+                if re.search(rf"{whose}\s[^.;\n]{{0,40}}\b(?i:{_MATTER})\b", said):
                     return True
                 if strict and re.search(
                     rf"\b(?:{_ABOUT_SOMEONE})\b[^.]{{0,12}}?\b{w}\b(?!\s+[a-z])|\b{w}'s\b|"
