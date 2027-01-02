@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68735
+# highest issued: UNIT-68737
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31948,7 +31948,7 @@ UNIT-67832: "comms/tests/test_text_info.py::test_a_logo_without_a_picture_file_l
 UNIT-67900: "comms/tests/test_text_helper_picture.py::test_every_helper_has_a_picture_of_its_drawing_today"
 UNIT-67901: "comms/tests/test_text_helper_picture.py::test_duncan_and_lilly_are_both_in_the_one_picture"
 UNIT-67902: "comms/tests/test_text_helper_picture.py::test_the_card_has_the_helper_each_person_picked"
-UNIT-67903: "comms/tests/test_text_helper_picture.py::test_the_picked_helper_wins_over_the_boards_logo"
+UNIT-67903: "comms/tests/test_text_helper_picture.py::test_the_boards_own_logo_stands_behind_the_picked_helper"
 UNIT-67904: "comms/tests/test_text_helper_picture.py::test_no_pick_an_old_pick_or_no_assistant_keeps_the_leaf"
 UNIT-67905: "comms/tests/test_text_helper_picture.py::test_my_profile_offers_the_card_again_beside_the_helper"
 UNIT-67906: "comms/tests/test_text_helper_picture.py::test_the_note_is_silent_without_a_sending_number"
@@ -32171,3 +32171,5 @@ UNIT-68732: "comms/tests/test_own_home.py::test_an_amendment_for_everyone_is_sti
 UNIT-68733: "comms/tests/test_own_home.py::test_a_lot_in_words_with_its_phase_is_a_home[Lot Seven of Phase Two]"
 UNIT-68734: "comms/tests/test_own_home.py::test_a_lot_in_words_with_its_phase_is_a_home[Lot seven of the plat]"
 UNIT-68735: "comms/tests/test_own_home.py::test_an_article_by_its_number"
+UNIT-68736: "comms/tests/test_text_helper_picture.py::test_a_small_logo_fills_the_picture_behind_the_helper"
+UNIT-68737: "comms/tests/test_text_helper_picture.py::test_a_logo_that_cant_be_read_leaves_the_leaf_behind_the_helper"

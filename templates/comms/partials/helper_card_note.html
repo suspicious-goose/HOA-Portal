@@ -1,6 +1,6 @@
 {% load portal %}
-{# Beside a helper's choice, for someone who gets our texts (owner 2027-01-02): a saved contact never updates by itself. #}
+{# Beside a helper's choice, for someone who gets our texts (owner 2027-01-02). A phone keeps the picture of a contact it already has, also when the card is added again (the owner's iPhone, same day), so the old contact goes first. #}
 {% if card_note %}<div class="actions-row" data-testid="helper-card-note">
-  <span>{% if card_note.shows %}The contact card for our texts shows {{ card_note.shows }}. If you added it before, add it again to get this picture.{% else %}Pick a helper by name and the contact card for our texts shows its picture. If you added it with a helper before, add it again to get the usual picture back.{% endif %}</span>
+  <span>{% if card_note.shows %}The contact card for our texts shows {{ card_note.shows }}. If you saved the card before{% else %}Pick a helper by name and the contact card for our texts shows its picture. If you saved the card with another picture{% endif %}, your phone keeps the old picture: delete the {{ SITE_NAME }} contact in your phone first, then add it here. Your texts stay.</span>
   <a class="btn secondary small" href="{% url 'text_contact' %}" data-testid="helper-card-add">{% icon "user" %} Add to contacts</a>
 </div>{% endif %}

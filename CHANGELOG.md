@@ -11,6 +11,18 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.246.1 — 2027-01-02
+
+The contact card for the association's texts shows the logo behind the helper each person picked, and the portal says how to get a new picture onto a phone that already has the card.
+
+### Changed
+
+- The contact card's picture has the logo in full color behind the helper: the leaf in the person's color scheme, or the board's own logo when one is uploaded. Before, the helper stood on a plain tint. Without a pick the card still shows the logo alone.
+
+### Fixed
+
+- My profile and the last page of an owner's setup no longer say that adding the card again changes its picture. A phone can keep the picture of a contact it already has, so they now say to delete the saved contact first and then add the card. Texts already on the phone stay.
+
 ## 0.246.0 — 2027-01-02
 
 The portal's helper answers by text in plain words more often. When a part of the documents names another home, only that part is left out, and the rest is answered. Nothing needs to be done after installing.

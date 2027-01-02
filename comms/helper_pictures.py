@@ -3,8 +3,10 @@
 picture they pick, rather than the logo?").
 
 static/img/helpers/<helper>.png: the everyday drawing on a clear background,
-drawn by scripts/make_helper_pictures.py. ``picture`` puts a color behind it:
-phones show a clear background as black or white.
+drawn by scripts/make_helper_pictures.py. ``picture`` puts the logo behind it
+(owner 2027-01-02, "can we put the logo behind the helpers?", from four examples:
+the full-color logo as the whole background). Phones show a clear background as
+black or white, so nothing stays see-through.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import re
 from pathlib import Path
 
 from community import helpers
+from core import palettes
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "static" / "img" / "helpers"
@@ -73,14 +76,52 @@ def source_hash(helper: str) -> str:
     return hashlib.sha256((defs() + source(helper)).encode()).hexdigest()
 
 
-@functools.lru_cache(maxsize=64)
-def picture(helper: str, background: str) -> bytes:
-    """A square PNG of ``helper`` (a key of HELPERS) on ``background`` (#rrggbb)."""
+def _leaf(scheme: str):
+    """The leaf in ``scheme``'s accent, filling the square and large enough to
+    show around one helper."""
+    from PIL import Image
+
+    path = ROOT / "static" / "img" / "schemes" / scheme / "icon-maskable-512.png"
+    with Image.open(path) as img:
+        mark = img.convert("RGB")
+    accent, side = mark.getpixel((3, 3)), round(SIZE * 1.4)
+    mark = mark.resize((side, side), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (SIZE, SIZE), accent)
+    canvas.paste(mark, ((SIZE - side) // 2,) * 2)
+    return canvas
+
+
+def _own_logo(logo: bytes, scheme: str):
+    """The board's logo as uploaded, whole, on a light tint of ``scheme``."""
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(logo)) as img:
+        mark = ImageOps.contain(img.convert("RGBA"), (SIZE, SIZE), Image.Resampling.LANCZOS)
+    tint = palettes.BY_KEY[scheme].tokens("light")["--green-100"]
+    canvas = Image.new("RGBA", (SIZE, SIZE), tint)
+    canvas.alpha_composite(mark, ((SIZE - mark.width) // 2, (SIZE - mark.height) // 2))
+    return canvas
+
+
+def picture(helper: str, scheme: str, logo: bytes | None = None) -> bytes:
+    """A square PNG of ``helper`` (a key of HELPERS) in front of the board's
+    ``logo`` (an image's bytes), else of the leaf in ``scheme``'s color."""
+    scheme = palettes.valid_scheme(scheme)
+    return _draw(helper, scheme, logo) if logo else _on_leaf(helper, scheme)
+
+
+@functools.lru_cache(maxsize=80)
+def _on_leaf(helper: str, scheme: str) -> bytes:
+    """Kept in memory; pictures with a board's logo are not (each would hold the logo)."""
+    return _draw(helper, scheme, None)
+
+
+def _draw(helper: str, scheme: str, logo: bytes | None) -> bytes:
     from PIL import Image
 
     with Image.open(OUT / f"{helpers.HELPERS[helper].key}.png") as img:
         art = img.convert("RGBA")
-    canvas = Image.new("RGBA", art.size, background)
+    canvas = (_own_logo(logo, scheme) if logo else _leaf(scheme)).convert("RGBA")
     canvas.alpha_composite(art)
     out = io.BytesIO()
     canvas.convert("RGB").save(out, "PNG", optimize=True)
