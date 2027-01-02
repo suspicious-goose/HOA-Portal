@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "7c01a7de12c14f86b888121f70b005bd74840ab9",
- "reviewed_at": "2027-01-02 19:45 UTC",
+ "reviewed_commit": "68e34cfebcb7832d91a4f00fb5a4243c69cbcdc1",
+ "reviewed_at": "2027-01-02 21:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 4,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -973,6 +973,89 @@
    "line": 944,
    "outcome": "fixed",
    "note": "Lines over 120 characters are never contents lines; tested with 9,000 dots."
+  },
+  {
+   "id": "SIR-12001",
+   "severity": "high",
+   "title": "An amendment that points to homes named in the document it amends goes out as a rule for everyone",
+   "file": "community/assistant.py",
+   "line": 2761,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12002",
+   "severity": "medium",
+   "title": "A section found first as 'beside' an exhibit is never followed, so a rule for named homes goes out (regression)",
+   "file": "community/assistant.py",
+   "line": 2423,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12003",
+   "severity": "medium",
+   "title": "The owner of Lot 1 is told the general rule when their part says 'Lot One of ...' (regression)",
+   "file": "comms/own_home.py",
+   "line": 471,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12004",
+   "severity": "medium",
+   "title": "The check of vote amendments misses 'Road Lot' and 'such lot'",
+   "file": "community/assistant.py",
+   "line": 2766,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12005",
+   "severity": "medium",
+   "title": "An amendment goes out without the section it amends being checked",
+   "file": "community/assistant.py",
+   "line": 2791,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12006",
+   "severity": "low",
+   "title": "Common ways to point to other sections or exhibits are still not followed",
+   "file": "community/assistant.py",
+   "line": 2318,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12007",
+   "severity": "low",
+   "title": "An ordinary rule is held back because the definition it uses says 'These lots' (new)",
+   "file": "community/assistant.py",
+   "line": 2425,
+   "outcome": "catch-up",
+   "note": "Errs to the safe side: a link instead of the rule.",
+   "issue": "#838"
+  },
+  {
+   "id": "SIR-12008",
+   "severity": "low",
+   "title": "'Lots in Section 4.1 to 10 feet' is read as Sections 4.1 through 10 (new)",
+   "file": "community/assistant.py",
+   "line": 2379,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12009",
+   "severity": "low",
+   "title": "The owner of Lot 1 gets only the link where a list of lots is followed by ', one fence' (new)",
+   "file": "comms/own_home.py",
+   "line": 471,
+   "outcome": "catch-up",
+   "note": "Errs to the safe side: a link instead of the rule.",
+   "issue": "#838"
   }
  ]
 }
