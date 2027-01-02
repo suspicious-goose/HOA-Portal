@@ -119,6 +119,8 @@ WORD = re.compile(r"[a-z0-9]+")
 class AssistantError(Exception):
     """Refused; the message is safe to show."""
 
+    kept_id: int | None = None  # as ``Answer.kept_id``
+
 
 # --- Availability ----------------------------------------------------------------------------
 
@@ -832,6 +834,10 @@ HEADINGS = ("Article", "Part", "Chapter")
 PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
 
 
+_HOMES = re.compile(r"\b(?:lots?|units?|parcels?|homes?|houses|properties)\b", re.I)
+_HAS_NUMBER = re.compile(rf"\d|\b{NUMBER_WORD}\b", re.I)
+
+
 def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
     """The text with every Article heading taken out, and where each Article
     starts. A heading printed just after its first section's number ("6.1",
@@ -847,9 +853,24 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
             kind, num = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
             marks.append((sum(len(x) for x in out), f"{kind.title()} {num}"))
         out.append("\n")
+        # "ARTICLE VII Easements on Lots 7 and 9" says whom the sections under it are about: kept.
+        title = text[m.end(2) if m.group(1) else m.end(4) : m.end()]
+        if _HAS_NUMBER.search(title) or _HOMES.search(title):
+            out.append(f"{m.group(0).strip()}\n")
         pos = m.end()
     out.append(text[pos:])
     return "".join(out), marks
+
+
+def _worth_keeping(number: str, text: str) -> bool:
+    """A short piece is a leftover, unless it says which homes an Article is about; a heading
+    alone is kept only for that."""
+    if not number.startswith(HEADINGS):
+        return len(re.sub(r"\W", "", text)) >= 20
+    heading = ARTICLE.match(text)
+    body = text[heading.end() :].strip() if heading else text
+    words = text[heading.end(2) if heading.group(1) else heading.end(4) :] if heading else text
+    return bool(_HAS_NUMBER.search(words)) or len(re.sub(r"\W", "", body)) >= 20
 
 
 def split_sections(text: str) -> list[tuple[str, str]]:
@@ -882,7 +903,7 @@ def split_sections(text: str) -> list[tuple[str, str]]:
             stop = items[j + 1].start() if j + 1 < len(items) else len(body)
             piece = body[m.start() : stop].strip()
             pieces.extend((f"{number}({m.group(1)})", chunk) for chunk in _cut(piece))
-    return [(n, t) for n, t in pieces if len(re.sub(r"\W", "", t)) >= 20]
+    return [(n, t) for n, t in pieces if _worth_keeping(n, t)]
 
 
 def _cut(text: str) -> list[str]:
@@ -1039,7 +1060,8 @@ def _amendments_of(passage, sent: list) -> list:
 # Bump when split_sections cuts documents differently, so every library is
 # rebuilt once (2: Article headings end a piece, 2026-12-18).
 # 3: passages kept word for word (D-ASSISTANT-CONTEXT); 4: sections 8.10 and up (D-ASSISTANT-COMMON)
-SPLIT_VERSION = 5  # 5: PART and CHAPTER headings (D-ACORN-APPROVAL)
+# 5: PART and CHAPTER headings (D-ACORN-APPROVAL); 6: a heading with a number (D-SMS-HELPER)
+SPLIT_VERSION = 6
 
 
 def amended_passages(register=None) -> list[dict]:
@@ -1503,14 +1525,14 @@ def learn_synonyms(now=None) -> int:
     return made
 
 
-def allowed(user, request=None) -> dict:
+def allowed(user, request=None, *, by_text: bool = False) -> dict:
     """What this person's answers may come from (release B): the Help guides
     they may open (only the owners' guide in a board member's homeowner
     view), every adopted document, and the settings in the board view of the
-    board and the manager."""
+    board and the manager. ``by_text``: what every owner may read, whoever asks."""
     from community import guides
 
-    board_view = assistant_mine.board_side(user, request)
+    board_view = not by_text and assistant_mine.board_side(user, request)
     slugs = [
         s
         for s in guides.SLUGS
@@ -1703,7 +1725,8 @@ class Answer:
     quotes: list[Quote] = field(default_factory=list)
     note: str = ""  # the named document is silent
     next_step: tuple[str, str] | None = None  # (label, url)
-    question_id: int | None = None
+    question_id: int | None = None  # to rate it
+    kept_id: int | None = None  # its row in What people asked, also where nothing is rated
     mine: object = None  # community.assistant_mine.Mine: filled by the portal
     off_topic: bool = False  # nothing in the library or the person's records came close
     serious: bool = False  # about money owed, fines or legal matters: no playful line
@@ -1724,6 +1747,9 @@ class Answer:
     # D-ACORN-GUIDANCE: the summary rests (in part) on the board's guidance for Acorn, which is
     # never quoted; the answer says it comes from the board.
     guided: bool = False
+    # The whole texts the summary was made from (passages and guidance), never shown: a text
+    # message checks that none of them is about another home (D-SMS-HELPER).
+    rests_on: list[str] = field(default_factory=list)
     # D-ASSISTANT-HOWTO: the steps the answer rests on, the best one first (open, the rest fold);
     # ``board_mode``: a board member in the homeowner view asked for something done in Board Mode.
     steps: list[Steps] = field(default_factory=list)
@@ -2188,6 +2214,33 @@ def supported(summary: str, passages: list, question: str = "") -> bool:
     return hits * 100 >= len(words) * 60
 
 
+def _whole_sections(passages: list) -> list[str]:
+    """The passages with their titles and the rest of their sections: "Lots 7 and 9 are subject
+    to the following" stands above the lettered item that was cited (D-SMS-HELPER)."""
+    from community.models import AssistantPassage
+
+    texts = []
+    for p in passages:
+        texts += [getattr(p, "title", ""), p.label, p.text]
+        if getattr(p, "source", "") != "document" or p.document_id is None:
+            continue
+        rows = AssistantPassage.objects.filter(source=p.source, document_id=p.document_id)
+        if p.section:
+            base = _base(p.section)
+            above = {base.rsplit(".", n)[0] for n in range(1, base.count(".") + 1)}
+            near = [r for r in rows.filter(section__startswith=base) if _base(r.section) == base]
+            near += rows.filter(section__in=above)
+            heading = r"^\s*(?:article|part|chapter)\s"
+            named = Q(text__iregex=heading) | Q(section__iregex=heading)
+            near += rows.filter(named, position__lt=p.position).order_by("-position")[:1]
+        else:
+            near = list(rows.filter(position__range=(p.position - 2, p.position + 1)))
+        # In one piece: a table's heading may end one passage and its rows start the next.
+        near = {r.pk: r for r in near}.values()
+        texts.append("\n".join(r.text for r in sorted(near, key=lambda r: r.position)))
+    return list(dict.fromkeys(t for t in texts if t))
+
+
 def _quote(p) -> Quote:
     text = p.text.strip()
     cut = len(text) > QUOTE_CHARS
@@ -2280,7 +2333,7 @@ def _silent_note(question: str, cited: list) -> str:
 
 
 def _record_question(
-    text, audience, outcome, cited, *, actor=None, request=None, guidance=()
+    text, audience, outcome, cited, *, actor=None, request=None, guidance=(), by_text=False
 ) -> int | None:
     from community import assistant_insights
     from community.community_guide import guidance_marks
@@ -2321,8 +2374,46 @@ def _record_question(
         else "; ".join(p.label for p in cited)[:500],
         topic=topic,
         helper=kept,
+        by_text=by_text,
     )
     return row.pk
+
+
+def keep_reply(question_id: int | None, reply: str, *, actor, about: str = "") -> None:
+    """The reply a texted question got, for What people asked: links out (one may open the
+    person's own request) and their homes' addresses, lots and people, since the page never says
+    who asked. ``about``: the kind of their own records in it. Their requests are never kept: a
+    board member of the same home may not be allowed to read them (D184)."""
+    from comms import own_home
+    from comms.sms_helper import plain
+    from community.models import AssistantQuestion, Lot
+
+    if question_id is None:
+        return
+    if about == "my_requests":
+        reply = "(their requests)"
+    if about in assistant_mine.OF_A_HOME:  # elsewhere a name is one that every owner reads
+        for name in own_home.household(actor):
+            for words in {name, plain(name)}:
+                said = re.escape(words.rstrip(".")) + (r"\.?" if words.endswith(".") else "")
+                reply = re.sub(rf"(?<!\w){said}(?!\w)", "(their household)", reply, flags=re.I)
+    reply = re.sub(r"https?://\S+", "(link)", reply)
+    homes = Lot.objects.for_user(actor).filter(pk__in=policy.roles_for(actor).account_lot_ids)
+    for number, address in homes.values_list("number", "street_address"):
+        street = re.split(r"[,\n]", (address or "").strip())[0]
+        said = (address or "", plain(address or ""), street, plain(street))
+        for words in filter(None, (" ".join(part.split()) for part in said)):
+            spaced = r"\s+".join(map(re.escape, words.split()))
+            reply = re.sub(spaced, "(their home)", reply, flags=re.I)
+        reply = re.sub(rf"\blot {re.escape(str(number))}\b", "(their lot)", reply, flags=re.I)
+    AssistantQuestion.objects.filter(pk=question_id, by_text=True).update(reply=reply[:1000])
+
+
+def replies_kept() -> bool:
+    """Whether the reply to a texted question is still kept, also once the feature is off."""
+    from community.models import AssistantQuestion
+
+    return AssistantQuestion.objects.filter(by_text=True).exclude(reply="").exists()
 
 
 def thinking() -> str:
@@ -2411,15 +2502,19 @@ def _from_manuals(
         summary=summary,
         quotes=[_quote(p) for p in cited],
         note=MANUAL_LINE,
+        rests_on=_whole_sections(cited),
         next_step=_next_step(str(result.get("next_step") or ""), actor, request),
     )
     return found, cited
 
 
-def ask(question: str, *, actor, request=None, documents: bool = False) -> Answer:
+def ask(
+    question: str, *, actor, request=None, documents: bool = False, by_text: bool = False
+) -> Answer:
     """Answer one question. Raises AssistantError for a refusal. ``documents``
     is "See more from the governing documents" under a quick answer: the AI
-    reads the documents even though the portal could answer alone."""
+    reads the documents even though the portal could answer alone. ``by_text``: the answer
+    goes to the person's phone (D-SMS-HELPER), so their records are read for that."""
     from core import ai, ai_usage, features
 
     policy.require(actor, PERMISSION)
@@ -2456,42 +2551,48 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # A clear question about their own records (D-ASSISTANT-QUICK): the portal answers it at
         # once, with no AI call and no question used. Anything it can't show here goes the
         # usual way, so the answer is the same as before, only quicker.
-        mine = assistant_mine.answer(quick, actor, request, raw) or assistant_mine.instead(
-            actor, quick, request
-        )
+        mine = assistant_mine.answer(
+            quick, actor, request, raw, by_text=by_text
+        ) or assistant_mine.instead(actor, quick, request)
         if mine is not None:
-            _record_question(
+            kept = _record_question(
                 scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "mine",
                 [],
                 actor=actor,
                 request=request,
+                by_text=by_text,
             )
-            return Answer("mine", mine=mine, quick=True)
+            return Answer("mine", mine=mine, quick=True, kept_id=kept)
     if not ai_usage.usable():
         from community import helpers
 
+        kept = None
         near = _near(scrub(typed), actor, request)  # the portal's own steps need no AI
         # Counted with the ones it couldn't answer, so an outage shows (#333 SIR-604): a
         # person's first ones each day, as none of them counts against their own limit.
         if not rate_limit.over(f"assistant-failed:{actor.pk}", FAILED_KEPT, window=86400):
             ensure_library()  # the names to take out are found with its words
-            _record_question(
+            kept = _record_question(
                 scrub_unknown_names(scrub(typed)),
                 _audience(actor),
                 "failed",
                 [],
                 actor=actor,
                 request=request,
+                by_text=by_text,
             )
         if near is not None:
+            near.kept_id = kept
             return near
-        raise AssistantError(acorn_lines.unavailable(helpers.visit(whose).helper))
+        refused = AssistantError(acorn_lines.unavailable(helpers.visit(whose).helper))
+        refused.kept_id = kept
+        raise refused
     ensure_library()
     clean = scrub(typed)
     audience = _audience(actor)
-    scope = allowed(actor, request)
+    scope = allowed(actor, request, by_text=by_text)
     passages = with_amendments(find(clean, scope=scope))
     # The step-by-step how-tos: the AI picks from their titles, the portal shows their steps.
     asks_how = howtos.asks_how(clean)
@@ -2561,7 +2662,10 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if newest and newest[0] not in cited:
                     cited.append(newest[0])  # the newest amendment always shows
             # The guidance notes the summary rests on: checked like passages, never quoted.
-            by_note = {n["id"]: SimpleNamespace(text=n["text"]) for n in notes}
+            by_note = {
+                n["id"]: SimpleNamespace(text=n["text"], written=g.note)
+                for n, g in zip(notes, guidance, strict=True)
+            }
             note_ids = [i for i in result.get("guidance") or [] if isinstance(i, str)]
             used = [by_note[i] for i in dict.fromkeys(note_ids) if i in by_note]
             # Checked against the passages as written, shown in American spelling (Aikido PR 240);
@@ -2593,6 +2697,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                     if any(h.side == "board" for h in shown.howtos)
                     else _not_my_call(raw, summary, whose),
                     guided=bool(used),
+                    rests_on=[*_whole_sections(cited), *(n.written for n in used)],
                 )
             elif shown.howtos or (shown.others and not shown.board_mode):
                 # The how-tos answer it: the portal's own line stands over their steps.
@@ -2616,7 +2721,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
                 # As typed: the portal reads the lot number the AI was never sent.
-                mine = assistant_mine.answer(intent, actor, request, raw)
+                mine = assistant_mine.answer(intent, actor, request, raw, by_text=by_text)
                 if mine is None and (answer.outcome != "answered" or answer.guided):
                     # An account question from a login with no home's account: said plainly,
                     # and never counted as a gap the guide could fill (owner 2026-12-21).
@@ -2640,7 +2745,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
                 if related in assistant_mine.FOLLOW_LABELS:
                     # Their open requests only ("Your open ARCs", owner 2026-12-19).
                     key = "my_open_arc" if related == "my_arc" else related
-                    follow = assistant_mine.answer(key, actor, request, raw)
+                    follow = assistant_mine.answer(key, actor, request, raw, by_text=by_text)
                     if follow is not None:
                         answer.follow = follow
                         answer.follow_label = assistant_mine.FOLLOW_LABELS[related]
@@ -2666,9 +2771,9 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         # never counted as a gap the guide could fill (owner 2026-12-21).
         kind = assistant_mine.quick_for(actor, raw)
         if kind:
-            mine = assistant_mine.answer(kind, actor, request, raw) or assistant_mine.instead(
-                actor, kind, request
-            )
+            mine = assistant_mine.answer(
+                kind, actor, request, raw, by_text=by_text
+            ) or assistant_mine.instead(actor, kind, request)
             if mine is not None:
                 answer.outcome, answer.mine, answer.cant_see = "mine", mine, False
     unanswered = answer.outcome == "not_found" and answer.mine is None
@@ -2681,7 +2786,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         answer.near = [_steps(h, actor) for h in shown.howtos]
         answer.others = shown.others
     answer.documents_asked = documents
-    answer.question_id = _record_question(
+    answer.kept_id = answer.question_id = _record_question(
         scrub_unknown_names(clean),
         audience,
         # Told where the steps are: no gap for the board to fill.
@@ -2690,6 +2795,7 @@ def ask(question: str, *, actor, request=None, documents: bool = False) -> Answe
         actor=actor,
         request=request,
         guidance=guidance,
+        by_text=by_text,
     )
     if answer.board_mode or (answer.mine is not None and answer.outcome == "mine"):
         answer.question_id = None  # nothing to rate: the portal's own figures

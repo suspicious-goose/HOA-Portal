@@ -179,3 +179,4 @@ features:
   alerts.yaml@0.239.0: ["Text a question to the helper"]
   alerts.yaml@0.244.0: ["Turn text messages on or off"]
   inbox_views_090.yaml@0.244.0: ["Reply to an owner's question"]
+  alerts.yaml@0.245.0: ["Text a question to the helper"]
