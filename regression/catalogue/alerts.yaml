@@ -43,7 +43,7 @@
   since: "0.245.0"
   docs: docs/claude/assistant.md
   match: ["^unit:comms/tests/test_sms_helper\\.py::test_(the_status|the_card|the_switch|the_reason|the_other_reasons|the_whole_way)", "^unit:comms/tests/test_testphone\\.py::test_(a_test_system_sends_texts|the_live_portal_texts|a_sysadmin_changes|a_number_from_people)", "^unit:comms/tests/test_testers_from_people\\.py::test_(the_cell_phone|a_confirmed_number)"]
-- feature: "The number our texts come from with Add to contacts (vCard: the name as first name, the helper the person picked, else the board's logo or the leaf in their color scheme, offered again beside the helper's choice), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
+- feature: "The number our texts come from with Add to contacts (vCard: the name as first name, the helper the person picked with the logo behind it, else the board's logo or the leaf in their color scheme, offered again beside the helper's choice), and the public texting terms and privacy page (/texting/): fixed words, no form, nothing about an owner (D-TEXT-CHOICES)"
   since: "0.162.0"
   match: ["^unit:comms/tests/test_text_info\\.py::", "^unit:comms/tests/test_text_helper_picture\\.py::", "^manual:the texts contact card"]
 - feature: "My profile's Text messages card says why there is nothing to switch: the types and the contact card before a number is confirmed, the missing Twilio details with their link for a sysadmin, and that this login has no choices to a sysadmin without a home, a board seat or the manager's role (D-TEXT-CHOICES)"

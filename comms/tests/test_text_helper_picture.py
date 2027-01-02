@@ -4,11 +4,13 @@ picture they pick, rather than the logo?"). Fictional data only."""
 
 # ruff: noqa: F811 - pytest fixtures imported by name
 
+import html
 import io
 import json
 from unittest import mock
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from PIL import Image
 
@@ -45,11 +47,12 @@ def test_every_helper_has_a_picture_of_its_drawing_today():
     assert sources == {key: helper_pictures.source_hash(key) for key in helpers.HELPERS}
     seen = set()
     for key in helpers.HELPERS:
-        data = helper_pictures.picture(key, "#dcebe2")
+        data = helper_pictures.picture(key, "rose")
         with Image.open(io.BytesIO(data)) as img:
             assert img.format == "PNG" and img.mode == "RGB"  # nothing see-through
             assert img.size == (helper_pictures.SIZE,) * 2
-            assert img.getpixel((2, 2)) == (0xDC, 0xEB, 0xE2)
+            accent = "#{:02x}{:02x}{:02x}".format(*img.getpixel((2, 2)))
+            assert accent == palettes.BY_KEY["rose"].swatch.lower()  # the logo's own color
         assert len(data) < 120_000  # a phone opens the card at once
         seen.add(data)
     assert len(seen) == len(helpers.HELPERS)
@@ -68,15 +71,13 @@ def test_the_card_has_the_helper_each_person_picked(
     owner, other = w["owner"], make_member(lots=[LotFactory()])
     for key in helpers.HELPERS:
         _pick(owner, key, "rose")
-        tint = palettes.BY_KEY["rose"].tokens("light")["--green-100"]
-        assert _photo(client, owner) == helper_pictures.picture(key, tint)
+        assert _photo(client, owner) == helper_pictures.picture(key, "rose")
         assert _photo(client, other) == branding.icon_png(192)  # never someone else's pick
     _pick(owner, "rusty", "")
-    green = palettes.BY_KEY[palettes.DEFAULT_SCHEME].tokens("light")["--green-100"]
-    assert _photo(client, owner) == helper_pictures.picture("rusty", green)
+    assert _photo(client, owner) == helper_pictures.picture("rusty", palettes.DEFAULT_SCHEME)
 
 
-def test_the_picked_helper_wins_over_the_boards_logo(
+def test_the_boards_own_logo_stands_behind_the_picked_helper(
     client, w, sms_on, fake, number, no_logo, assistant_on, settings
 ):
     settings.STORAGES = {
@@ -86,7 +87,10 @@ def test_the_picked_helper_wins_over_the_boards_logo(
     branding.set_logo(png_upload(), actor=make_member(board=True, lots=[LotFactory()]))
     logo = _photo(client, w["owner"])
     _pick(w["owner"], "benny")
-    assert _photo(client, w["owner"]) != logo
+    photo = _photo(client, w["owner"])
+    assert photo != logo and photo != helper_pictures.picture("benny", "")
+    with Image.open(io.BytesIO(photo)) as img:  # its red shows beside him, his face in front
+        assert img.getpixel((4, 192)) == (200, 30, 30) != img.getpixel((192, 192))
     _pick(w["owner"], "")
     assert _photo(client, w["owner"]) == logo
 
@@ -112,10 +116,11 @@ def test_my_profile_offers_the_card_again_beside_the_helper(
     _opt_in(w["owner"], "215-555-0123", fake)
     page = client.get(reverse("my_profile")).content.decode()
     assert "Pick a helper by name" in page and "helper-card-add" in page
-    assert "add it again to get the usual picture back" in page
+    assert "delete the" in page[page.index(NOTE) :][:600]
     page = client.post(reverse("helper_save"), {"helper": "rusty"}, follow=True).content.decode()
     note = page[page.index(NOTE) :][:600]
-    assert "shows Rusty. If you added it before, add it again" in note
+    assert "shows Rusty." in note and "your phone keeps the old picture" in note
+    assert f"delete the {html.escape(settings.SITE_NAME)} contact in your phone first" in note
     assert reverse("text_contact") in note
 
 

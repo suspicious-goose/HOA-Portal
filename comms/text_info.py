@@ -89,11 +89,11 @@ def own_helper(user):
 
 
 def _picture(user) -> bytes:
-    """The card's picture: the helper this person picked, on a light tint of
-    their color scheme. Without one, the board's own logo as uploaded, else the
-    leaf in the scheme they picked under My profile, Appearance; the
-    association's green for someone who never picked one (as in emails,
-    D-EMAIL-COLORS)."""
+    """The card's picture: the helper this person picked, in front of the
+    board's own logo or the leaf in their color scheme. Without one, the
+    board's own logo as uploaded, else the leaf in the scheme they picked under
+    My profile, Appearance; the association's green for someone who never picked
+    one (as in emails, D-EMAIL-COLORS)."""
     from comms import helper_pictures
     from community import branding
     from core import palettes
@@ -101,8 +101,8 @@ def _picture(user) -> bytes:
     scheme = user.color_scheme
     helper = own_helper(user)
     if helper is not None:
-        palette = palettes.BY_KEY[palettes.valid_scheme(scheme)]
-        return helper_pictures.picture(helper.key, palette.tokens("light")["--green-100"])
+        logo = branding.icon_png(512) if branding.has_custom_icons() else None
+        return helper_pictures.picture(helper.key, scheme, logo)
     if scheme in palettes.BY_KEY and not branding.has_custom_icons():
         return (branding.STATIC_DIR / "schemes" / scheme / f"icon-{LOGO_SIZE}.png").read_bytes()
     return branding.icon_png(LOGO_SIZE)
@@ -110,8 +110,8 @@ def _picture(user) -> bytes:
 
 def card_note(request) -> dict | None:
     """For the places where a person picks their helper: that the contact card
-    shows it, and that a card saved before has to be added again (a phone never
-    updates one). None for someone who gets no texts."""
+    shows it, and that a contact saved before has to be deleted first (a phone
+    keeps the picture of one it has). None for someone who gets no texts."""
     from comms import sms, sms_helper
     from community.services import confirmed_number, text_choices
     from core import policy

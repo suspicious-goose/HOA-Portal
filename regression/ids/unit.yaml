@@ -31948,7 +31948,7 @@ UNIT-67832: "comms/tests/test_text_info.py::test_a_logo_without_a_picture_file_l
 UNIT-67900: "comms/tests/test_text_helper_picture.py::test_every_helper_has_a_picture_of_its_drawing_today"
 UNIT-67901: "comms/tests/test_text_helper_picture.py::test_duncan_and_lilly_are_both_in_the_one_picture"
 UNIT-67902: "comms/tests/test_text_helper_picture.py::test_the_card_has_the_helper_each_person_picked"
-UNIT-67903: "comms/tests/test_text_helper_picture.py::test_the_picked_helper_wins_over_the_boards_logo"
+UNIT-67903: "comms/tests/test_text_helper_picture.py::test_the_boards_own_logo_stands_behind_the_picked_helper"
 UNIT-67904: "comms/tests/test_text_helper_picture.py::test_no_pick_an_old_pick_or_no_assistant_keeps_the_leaf"
 UNIT-67905: "comms/tests/test_text_helper_picture.py::test_my_profile_offers_the_card_again_beside_the_helper"
 UNIT-67906: "comms/tests/test_text_helper_picture.py::test_the_note_is_silent_without_a_sending_number"
