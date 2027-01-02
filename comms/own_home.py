@@ -64,7 +64,7 @@ def _named(words: str) -> str:
     """A home by its number: "lot 7", "lot number seven", "unit #7", "Lot A7", "lot (7)"."""
     return (
         rf"(?<!\ba )(?<!parking )\b{_KIND}(?!{_AFTER_A_MARK})(?:\s*{_NO}){{0,3}}[\s\"'(,/-]*"
-        rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_MEASURE})|(?!one\b)(?:{words})\b(?!{_MEASURE}|\s+(?:of|vote|each|more|per)\b))"
+        rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_MEASURE})|(?!one\b)(?:{words})\b(?!{_MEASURE}|\s+(?:of(?!\s+(?:the\s+)?(?:phase|section|block|stage|plan|plat)\b)|vote|each|more|per)\b))"
     )
 
 
@@ -465,10 +465,10 @@ _A_LIST = (
     r"\d{1,5}(?:\s*(?:,(?:\s*(?:and|or)\b)?|and\b|or\b|&|/|-|\u2013|to\b|through\b|thru\b)"
     r"\s*#?\d{1,5}\b){0,60}"
 )
-# "Lots 7 and one", not "lots 7 and one of their sheds" or "one acre".
+# "Lots 7 and one". "Lots 7 and 9, one fence" counts too: then the owner of lot 1 gets the link.
 _ONES_IN_A_LIST = re.compile(
     r"\b(?:lots?|units?)\b[\s:#(]*(?:(?:numbered|numbers?|nos?\.?)[\s:#(]*)?"
-    + _A_LIST.replace(r"\d{1,5}", r"(?:\d{1,5}|one\b(?!\s+(?:of|or\s+more|acre|stor|other|half)))"),
+    + _A_LIST.replace(r"\d{1,5}", r"(?:\d{1,5}|one\b)"),
     re.I,
 )
 

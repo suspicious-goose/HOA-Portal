@@ -1336,6 +1336,14 @@ def test_a_second_answer_reads_the_register_once_for_each_text(on, next_door, fa
         "Section 4.1 The lots described in Section 4.2 may have a fence eight feet tall.\n"
         "Section 4.2 The lots described in Sections 4.1 and 4.3 are beside the road.\n"
         "Section 4.3 Lots 7 and 9 lie there.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\n"
+        "Section 4.2 Those lots share the road shown on Exhibit B.\n"
+        "Section 4.3 On those lots a shed needs a permit.\n"
+        "Section 4.4 On those lots, as on the lots in Exhibit B, a fence may be eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\nSection 4.2 Trash goes out on Monday.\n"
+        "Section 5.1 The lots in Article IV may have a fence eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\nSection 4.2 Trash goes out on Monday.\n"
+        "Section 5.1 The lots in Sections 4.2 & 4.1 may have a fence eight feet tall.\n",
         "Section 4.1 Lots 7 and 9 beside the road:\n(a) A fence may be eight feet tall.\n",
         "Section 4.1 Use.\n(a) A fence may be eight feet tall.\n"
         "(b) This applies to Lots 7 and 9 beside the road.\n",
@@ -1562,6 +1570,7 @@ def test_a_long_run_of_dots_in_the_contents_is_read_at_once():
         ("Lots seven, one and nine may not have a fence.", "1", True),
         ("Lots seven and nine may not have a fence. No one may park there.", "1", False),
         ("Lots seven and nine may have one fence.", "1", False),
+        ("Lots 7 and 9, and Lot One of Phase Two, may have no fence.", "1", True),
         ("Lots seven and one hundred twelve may not have a fence.", "112", True),
         ("Lots seven and one hundred and twelve may not have a fence.", "112", True),
         ("Lots one hundred through one hundred twenty-five may not have a fence.", "112", True),
@@ -1676,3 +1685,74 @@ def test_long_hostile_text_is_read_at_once():
         own_home._in_figures(words)
         assistant._HOMES_OF_SECTION.findall(assistant.re.sub(r"\s+", " ", words))
         assert time.monotonic() - began < 5, words[:30]
+
+
+BESIDE = "Section 4.1 Lots 7 and 9 are beside the road.\nSection 4.2 A wall needs a permit.\n"
+ROAD = "Section 4.1 Lots 7 and 9 are Road Lots.\nSection 4.2 A wall needs a permit.\n"
+
+
+@pytest.mark.parametrize("second", [False, True])
+@pytest.mark.parametrize("uploaded", [False, True])
+@pytest.mark.parametrize(
+    "declaration, change",
+    [
+        (BESIDE, "On those lots a fence may be eight feet tall."),
+        (BESIDE, "The lots in Section 4.1 may have a fence eight feet tall."),
+        (BESIDE, "Such lot may have a fence eight feet tall."),
+        (ROAD, "A Road Lot may have a fence eight feet tall."),
+        (
+            "Section 4.2 Lots 7 and 9 need a wall with a permit.\n",
+            "A fence may be eight feet tall.",
+        ),
+    ],
+)
+def test_an_amendment_is_read_with_the_document_it_changes(
+    on, next_door, fake, phone, declaration, change, uploaded, second
+):
+    """An uploaded amendment, or one the owners voted: its lots are named in the Declaration."""
+    from community.models import AssistantPassage
+
+    more = "Section 9.1 Lots 7 and 9: a fence is ten feet.\n" if second else ""
+    _library(on, ("declaration", declaration + more))
+    if uploaded:
+        _library(on, ("amendment", f"Section 4.2 is amended to read. Walls and fences. {change}\n"))
+    assistant.ensure_library()
+    if not uploaded:
+        with system_access("t"):
+            AssistantPassage.objects.create(
+                source="document",
+                kind="amendment",
+                title="First Amendment",
+                label="First Amendment",
+                url="/documents/1/",
+                section="",
+                amends="4.2",
+                text=f"Walls and fences. {change}",
+                position=999,
+            )
+    _sent, reader = _reader(
+        {"ten feet": "A fence may be ten feet.", "eight feet": "A fence may be eight feet tall."}
+    )
+    with reader, mock.patch.object(assistant, "ensure_library"):
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "eight" not in said and "ten feet" not in said
+
+
+def test_an_amendment_for_everyone_is_still_told(on, next_door, fake, phone):
+    _library(
+        on,
+        ("declaration", BESIDE),
+        ("amendment", "Section 4.2 is amended to read. A fence may be eight feet tall.\n"),
+    )
+    _sent, reader = _reader({"eight feet": "A fence may be eight feet tall."})
+    with reader:
+        assert "eight feet" in _texted(phone, fake, "How tall may a fence be?")
+
+
+@pytest.mark.parametrize("words", ["Lot Seven of Phase Two", "Lot seven of the plat"])
+def test_a_lot_in_words_with_its_phase_is_a_home(on, next_door, words):
+    assert own_home.tells_of_another(on["owner"], f"{words} may have a fence eight feet tall.")
+
+
+def test_an_article_by_its_number():
+    assert [assistant._roman(n) for n in ("IV", "ix", "12", "XIV")] == [4, 9, 12, 14]

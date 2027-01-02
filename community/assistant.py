@@ -2318,10 +2318,11 @@ _LOTS_IN = (
 _HOMES_OF_SECTION = re.compile(
     rf"{_LOTS_IN}(?:sections?|sec\.|\u00a7+)"
     r"\s*(\d+(?:\.\d+)*(?:\s*\([a-z0-9]{1,4}\))*"
-    r"(?:(?:\s*,)?\s*(?:and\b|or\b|through\b|thru\b|to\b|-|\u2013)?\s*(?:sections?\b|sec\.|\u00a7+)?"
+    r"(?:(?:\s*,)?\s*(?:and\b|or\b|&|through\b|thru\b|to\b|-|\u2013)?\s*(?:sections?\b|sec\.|\u00a7+)?"
     r"\s*\d+(?:\.\d+)*(?:\s*\([a-z0-9]{1,4}\))*){0,20})",
     re.I,
 )
+_HOMES_OF_ARTICLE = re.compile(rf"{_LOTS_IN}articles?\s+([ivxlc]{{1,7}}|\d{{1,3}})\b", re.I)
 _HOMES_OF_EXHIBIT = re.compile(
     rf"{_LOTS_IN}((?:exhibit|schedule|appendix|attachment)\s+[a-z0-9]{{1,3}})\b", re.I
 )
@@ -2364,12 +2365,14 @@ def _of_sections(numbers: str, rows) -> list:
     spans = [(key(n), key(n)) for n in re.findall(r"\d+(?:\.\d+)*", numbers)]
     spans += [
         (key(a), key(b))
-        for a, b in re.findall(
-            r"(\d+(?:\.\d+)*)\s*(?:through|thru|to|-|\u2013)\s*(?:sections?|sec\.|\u00a7+)?\s*"
+        for a, word, b in re.findall(
+            r"(\d+(?:\.\d+)*)\s*(through|thru|to|-|\u2013)\s*(?:sections?|sec\.|\u00a7+)?\s*"
             r"(?=(\d+(?:\.\d+)*))",
             numbers,
             re.I,
         )
+        # "the lots in Section 4.1 to 10 feet" is no range of sections
+        if word.lower() in ("through", "thru") or a.count(".") == b.count(".")
     ]
     held = [
         (pk, key(_base(section)))
@@ -2383,6 +2386,7 @@ def _of_sections(numbers: str, rows) -> list:
 def _named_by(words: str, base: str, at: int, rows) -> tuple[list, list]:
     """(the passages ``words`` takes its homes from, those that only mention its exhibit)."""
     found = []
+    words = re.sub(r"\s+", " ", words)
     such = _SUCH_A_HOME.search(words)
     alone = such and not re.search(rf"\b{_KIND_OF_HOME}\b", words[: such.start()], re.I)
     if alone or _LEANS_BACK.search(words):
@@ -2390,12 +2394,14 @@ def _named_by(words: str, base: str, at: int, rows) -> tuple[list, list]:
         last = next((r for r in before if _base(r.section or "") != base), None)
         if last is not None:
             found += [r for r in before if _base(r.section or "") == _base(last.section or "")]
-    for numbers in _HOMES_OF_SECTION.findall(re.sub(r"\s+", " ", words)):
+    for numbers in _HOMES_OF_SECTION.findall(words):
         found += _of_sections(numbers, rows)
+    for article in _HOMES_OF_ARTICLE.findall(words):
+        found += _of_sections(str(_roman(article)), rows)
     beside = []
     for exhibit in {e.lower() for e in _HOMES_OF_EXHIBIT.findall(words)}:
-        for r in rows.filter(text__icontains=exhibit)[:20]:
-            own = r.text.strip().lower().startswith(exhibit)
+        for r in rows.filter(text__iregex=exhibit.replace(" ", r"\s+") + r"\M")[:20]:
+            own = exhibit in " ".join(r.text[:80].lower().split())  # the exhibit itself
             (found if own else beside).append(r)
     for first, number, kind in set(_NAMED_KIND.findall(words)):
         name = f"{first}{number} {kind}"
@@ -2405,19 +2411,52 @@ def _named_by(words: str, base: str, at: int, rows) -> tuple[list, list]:
     return found, beside
 
 
+def _roman(number: str) -> int:
+    """ "IV" is 4, and "4" too."""
+    if number.isdigit():
+        return int(number)
+    worth = [{"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}[c] for c in number.lower()]
+    after = [*worth[1:], 0]
+    return sum(-n if n < m else n for n, m in zip(worth, after, strict=True))
+
+
+def _amended_by(p) -> list[str]:
+    """What an amendment changes, and the homes its words take from that document: "the lots in
+    Section 4.1" stand in the Declaration, not in the amendment (D-SMS-PLAIN)."""
+    from community.models import AssistantPassage
+
+    amends = _base(p.amends or "")
+    if p.kind != "amendment" or not amends:
+        return []
+    others = AssistantPassage.objects.filter(source="document", document__isnull=False)
+    others = others.exclude(kind="amendment").exclude(document_id=p.document_id)
+    texts = []
+    changed: dict = {}
+    for r in others.filter(section__startswith=amends):
+        if _base(r.section) == amends:
+            changed.setdefault(r.document_id, []).append(r)
+    for document, parts in changed.items():
+        first = min(parts, key=lambda r: r.position)
+        rows = others.filter(document_id=document)
+        texts += [r.text for r in [*parts, *_leans_on(p.text, first, rows)]]
+    return texts
+
+
 def _leans_on(text: str, p, rows) -> list:
     """The passages that say which homes ``text`` is about, when it doesn't say so itself: "On
     those lots" means the section before it. Those passages may lean on others in turn ("the
     lots in Section 4.2", which are "the lots in Section 4.1"), so they are followed to the end,
     each section once (D-SMS-PLAIN)."""
     found: dict = {}
+    followed: set = set()
     todo = [(text, _base(p.section or ""), p.position)]
     while todo:
         said, beside = _named_by(*todo.pop(), rows)
         sections: dict = {}
         for r in said:
-            if r.pk not in found:
-                found[r.pk] = r
+            found[r.pk] = r
+            if r.pk not in followed:
+                followed.add(r.pk)
                 sections.setdefault(_base(r.section or ""), []).append(r)
         for r in beside:
             found.setdefault(r.pk, r)
@@ -2448,7 +2487,10 @@ def _whole_sections(passages: list, *, without=None) -> list[str]:
     texts = []
     for p in passages:
         texts += [getattr(p, "title", ""), p.label, p.text]
-        if getattr(p, "source", "") != "document" or p.document_id is None:
+        if getattr(p, "source", "") != "document":
+            continue
+        texts += _amended_by(p)
+        if p.document_id is None:
             continue
         rows = AssistantPassage.objects.filter(source=p.source, document_id=p.document_id)
         if p.section:
