@@ -6436,11 +6436,27 @@ Money for January to March 2027 is collected and spent outside the portal. "Budg
 1. A question that names another lot or address, or asks a fact about a neighbor, is refused before anything is looked up or sent to the AI, and isn't forwarded. The refusal goes by the form of the words, never by the register, so it tells nothing about who or what is here.
 2. One of the portal's records is never the answer to a question with a number left that could be a home, or about a neighbor, a relative or a name, known here or not. The person's own lot or address reads as "my home".
 3. Records are read only for the homes on the person's own account today, and each answer names the home it is about.
-4. Whatever an answer came from (a title someone typed, a fee's description, a document, the board's typed answers, the AI), words that hold another lot, address or the name of someone outside the home are not sent: a list leaves that line out and adds the page's link, any other answer becomes the link. Here the register is used, and when in doubt the words stay in the portal: in a title any number that nothing explains counts as a home.
+4. Whatever an answer came from (a title someone typed, a fee's description, a document, the board's typed answers, the AI), words that hold another lot, address or the name of someone outside the home are not sent: a list leaves that line out and adds the page's link, any other answer becomes the link (since 0.246.0 the rest is answered first, D-SMS-PLAIN). Here the register is used, and when in doubt the words stay in the portal: in a title any number that nothing explains counts as a home.
    An answer made from a passage or a guidance note that itself names a home is a link too, since the AI's words may state the fact without the name; and a fact asked about somebody else ("was my neighbor's shed approved?") is refused, while what the rules say is answered.
 5. A phone confirmed by logins with different homes (a tenant's or none included) gets no records, only a link. Open votes never say by text whether the person voted.
 
 *Trade-off*: now and then a harmless answer is held back, as when a document names a lot or a neighbor's name is also an uncommon word; the link opens it in the portal. *Left*: a phone handed on without anyone changing it in the portal still gets the earlier person's own answers until they, or a STOP, end it; a description that names nobody ("the home behind the pond") can't be recognized.
+
+## D-SMS-PLAIN. Plain answers by text, the link only as an extra (owner, 2027-01-02)
+
+The owner: "Can you fix it so Duncan sends plain answers instead of links or offers a link?" The rule about other homes stays as it is; what changes is what the person gets when it holds an answer back.
+
+- **Asked again without that part.** An answer that rests on words about another home is made a second time from the passages that name none (`assistant.from_what_names_no_home`). Only then, so most questions still cost one AI call; the second isn't counted against the person.
+- **They are told that a part is missing**, with the link: "Another part is about particular homes, maybe yours". The portal doesn't say which homes, and a part about a few homes may hold another rule for theirs.
+- **A section goes with its amendments.** When one of them names a home none of them is used, so a change is never left out unseen. Every amendment of a section is looked at, also those not sent to the AI. A lettered item is left out alone only when it is a whole sentence, says nothing of the items beside it ("the above", "only", "except", another letter), and no other kind of item comes after it: "(b) Their owners may..." leans on it.
+- **A section that leans on another.** "On those lots", "Their owners", "the lots in Section 4.1", "the lots listed in Exhibit B" and a name the document gives to certain homes ("Road Lots") are read together with the section that says which homes they are, so a rule for certain homes never goes out as the general one. This holds for the first answer too.
+- **Their own home among the others.** When a part that is left out names the person's own lot too, they get the link, not the general rule: theirs may be different.
+- **A refusal stays a refusal**, whatever the documents hold about the person or home asked about.
+- **The second answer passes the same check** as any text, its own words and what it rests on.
+- **Nothing left to say:** the reply names the document and section, says that it names particular homes, and offers the link. Their own records still go out before that line. A long answer ends in "...", never as if it were all.
+- **The board's guidance:** a question it has guidance for isn't asked again, since the second answer would leave the guidance out.
+
+Measured with a stand-in for the AI on 30 everyday questions and a made-up Declaration that names other homes in four places: 21 plain, 7 only a link, 2 to the board before; 21 plain, 6 in part, 1 only a link, 2 to the board after.
 
 ## D-CODE-KEY. Each server fetches the code with a key of its own (owner, 2026-12-31)
 

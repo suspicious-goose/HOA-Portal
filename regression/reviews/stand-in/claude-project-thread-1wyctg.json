@@ -1,10 +1,10 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "15ffcab74ffb3c2e2a1bdad7c63d530f606cd7b1",
- "reviewed_at": "2027-01-02 18:31 UTC",
+ "reviewed_commit": "68e34cfebcb7832d91a4f00fb5a4243c69cbcdc1",
+ "reviewed_at": "2027-01-02 21:07 UTC",
  "reviewer": "stand-in",
  "status": "done",
- "passes": 2,
+ "passes": 1,
  "findings": [
   {
    "id": "SIR-001",
@@ -847,6 +847,215 @@
    "line": 328,
    "outcome": "fixed",
    "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1301",
+   "severity": "medium",
+   "title": "Second answer that rests only on a board's exact answer crashes the reply",
+   "file": "comms/sms_helper.py",
+   "line": 477,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1302",
+   "severity": "medium",
+   "title": "Cutting the second answer drops its last sentence, a condition included, without a sign",
+   "file": "comms/sms_helper.py",
+   "line": 449,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1303",
+   "severity": "medium",
+   "title": "names_own misses the person's home in common lists, so they are told the general rule",
+   "file": "comms/own_home.py",
+   "line": 457,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1801",
+   "severity": "medium",
+   "title": "An item that limits the one before it with 'This' or 'that' is treated as standing alone",
+   "file": "community/assistant.py",
+   "line": 2248,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1802",
+   "severity": "medium",
+   "title": "'On those lots' is followed back one section only",
+   "file": "community/assistant.py",
+   "line": 2303,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1803",
+   "severity": "medium",
+   "title": "A real heading 'Section 1. Lots 7 and 9' is dropped as a contents line when numbering restarts in each Article",
+   "file": "community/assistant.py",
+   "line": 927,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1804",
+   "severity": "low",
+   "title": "References to homes named elsewhere are missed for 'Sections 4.1 and 4.4', 'those two corner lots', 'Phase 2 Lots' and 'Road Properties'",
+   "file": "community/assistant.py",
+   "line": 2283,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1805",
+   "severity": "low",
+   "title": "An ordinary rule with 'their owners' is withheld after any section that names homes",
+   "file": "community/assistant.py",
+   "line": 2288,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1806",
+   "severity": "low",
+   "title": "Ordinary capitalised words before 'Lot' are taken for a defined kind of lot",
+   "file": "community/assistant.py",
+   "line": 2297,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py (D-SMS-PLAIN)."
+  },
+  {
+   "id": "SIR-1901",
+   "severity": "high",
+   "title": "A comma list of about 25 or more lots hangs names_own (exponential regex)",
+   "file": "comms/own_home.py",
+   "line": 449,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py; timed on long text."
+  },
+  {
+   "id": "SIR-1902",
+   "severity": "medium",
+   "title": "'These restrictions bind all Lots' is read as pointing back to named homes",
+   "file": "community/assistant.py",
+   "line": 2292,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py; timed on long text."
+  },
+  {
+   "id": "SIR-1903",
+   "severity": "medium",
+   "title": "Following references through the whole document withholds ordinary rules",
+   "file": "community/assistant.py",
+   "line": 2326,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py; timed on long text."
+  },
+  {
+   "id": "SIR-1904",
+   "severity": "low",
+   "title": "A lone contents line 'Section 4.2 Lots 3' between long titles is kept as a heading about Lot 3",
+   "file": "community/assistant.py",
+   "line": 921,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py; timed on long text."
+  },
+  {
+   "id": "SIR-11001",
+   "severity": "medium",
+   "title": "A section with a long run of dots stalls split_sections (cubic regex in _like_a_contents_line)",
+   "file": "community/assistant.py",
+   "line": 944,
+   "outcome": "fixed",
+   "note": "Lines over 120 characters are never contents lines; tested with 9,000 dots."
+  },
+  {
+   "id": "SIR-12001",
+   "severity": "high",
+   "title": "An amendment that points to homes named in the document it amends goes out as a rule for everyone",
+   "file": "community/assistant.py",
+   "line": 2761,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12002",
+   "severity": "medium",
+   "title": "A section found first as 'beside' an exhibit is never followed, so a rule for named homes goes out (regression)",
+   "file": "community/assistant.py",
+   "line": 2423,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12003",
+   "severity": "medium",
+   "title": "The owner of Lot 1 is told the general rule when their part says 'Lot One of ...' (regression)",
+   "file": "comms/own_home.py",
+   "line": 471,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12004",
+   "severity": "medium",
+   "title": "The check of vote amendments misses 'Road Lot' and 'such lot'",
+   "file": "community/assistant.py",
+   "line": 2766,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12005",
+   "severity": "medium",
+   "title": "An amendment goes out without the section it amends being checked",
+   "file": "community/assistant.py",
+   "line": 2791,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12006",
+   "severity": "low",
+   "title": "Common ways to point to other sections or exhibits are still not followed",
+   "file": "community/assistant.py",
+   "line": 2318,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12007",
+   "severity": "low",
+   "title": "An ordinary rule is held back because the definition it uses says 'These lots' (new)",
+   "file": "community/assistant.py",
+   "line": 2425,
+   "outcome": "catch-up",
+   "note": "Errs to the safe side: a link instead of the rule.",
+   "issue": "#838"
+  },
+  {
+   "id": "SIR-12008",
+   "severity": "low",
+   "title": "'Lots in Section 4.1 to 10 feet' is read as Sections 4.1 through 10 (new)",
+   "file": "community/assistant.py",
+   "line": 2379,
+   "outcome": "fixed",
+   "note": "Fixed before release with a test in comms/tests/test_own_home.py."
+  },
+  {
+   "id": "SIR-12009",
+   "severity": "low",
+   "title": "The owner of Lot 1 gets only the link where a list of lots is followed by ', one fence' (new)",
+   "file": "comms/own_home.py",
+   "line": 471,
+   "outcome": "catch-up",
+   "note": "Errs to the safe side: a link instead of the rule.",
+   "issue": "#838"
   }
  ]
 }

@@ -16,8 +16,11 @@ Whatever role the login has:
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from django.conf import settings
 
@@ -61,7 +64,7 @@ def _named(words: str) -> str:
     """A home by its number: "lot 7", "lot number seven", "unit #7", "Lot A7", "lot (7)"."""
     return (
         rf"(?<!\ba )(?<!parking )\b{_KIND}(?!{_AFTER_A_MARK})(?:\s*{_NO}){{0,3}}[\s\"'(,/-]*"
-        rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_MEASURE})|(?!one\b)(?:{words})\b(?!{_MEASURE}|\s+(?:of|vote|each|more|per)\b))"
+        rf"(?:(?:[a-z][\s-]?)?\d{{1,6}}(?!\d)(?!{_MEASURE})|(?!one\b)(?:{words})\b(?!{_MEASURE}|\s+(?:of(?!\s+(?:the\s+)?(?:phase|section|block|stage|plan|plat)\b)|vote|each|more|per)\b))"
     )
 
 
@@ -88,6 +91,7 @@ _CITED = re.compile(
     r"\$\s?\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|"
     rf"(?<![\d,])\d{{1,3}}(?:,\d{{3}})+(?={_UNIT})|"
     r"\b(?:board|committee|majority|quorum|total|minimum|maximum)\s+of\s+\d+\b|"
+    r"\b(?:kids|children|ages?|aged)\s+\d+(?:\s*(?:-|to)\s*\d+)?(?:,\s*(?:under|over)\s+\d+)?\b|"
     r"\b\d+(?=\s+(?:calendar|business|consecutive|off-street|full)\s+\w+|"
     r"\s+(?:parking\s+(?:spaces?|spots?)|guest\s+(?:passes|pass|cars?|spaces?)))|"
     r"\b\d+\s+pa\.?\s*c\.?\s*s\.?(?:\s*a\.?)?\s*(?:\u00a7+|sections?|sec\.)?\s*\d+(?:\.\d+)?(?:\([a-z0-9]+\))*"
@@ -226,6 +230,35 @@ def _line(address: str) -> str:
     return re.split(r"[,\n]", (address or "").strip())[0]
 
 
+_KEPT: ContextVar[dict | None] = ContextVar("own_home_register", default=None)
+
+
+@contextmanager
+def one_reading():
+    """The register is read once for all the texts checked inside, never longer."""
+    token = _KEPT.set({})
+    try:
+        yield
+    finally:
+        _KEPT.reset(token)
+
+
+def _once(read):
+    @functools.wraps(read)
+    def kept(*args, **options):
+        found = _KEPT.get()
+        if found is None:
+            return read(*args, **options)
+        who = [tuple(a) if isinstance(a, dict) else getattr(a, "pk", None) for a in args]
+        key = (read.__name__, *who, *sorted(options.items()))
+        if key not in found:
+            found[key] = read(*args, **options)
+        return found[key]
+
+    return kept
+
+
+@_once
 def own_lots(user, *, rented: bool = False) -> dict[int, tuple]:
     """{lot id: (lot number, street line)} of the homes on this login's account today.
     ``rented``: a tenant's home too, only to know it when it is named."""
@@ -238,6 +271,7 @@ def own_lots(user, *, rented: bool = False) -> dict[int, tuple]:
         return {pk: (number, _line(address)) for pk, number, address in rows}
 
 
+@_once
 def _others(mine) -> list[tuple]:
     from community.models import Lot
 
@@ -272,6 +306,7 @@ def household(user) -> list[str]:
     return sorted({" ".join(n.split()) for n in names} - {""}, key=len, reverse=True)
 
 
+@_once
 def _people(user, mine, *, board: bool) -> tuple[list[tuple[str, bool]], set[str]]:
     """([(name, whether every owner may read it)] of the people outside this person's own homes,
     the words of the names in them). ``board``: a board member's name is one owners read."""
@@ -386,6 +421,89 @@ def _without_own(user, text: str, *, known: bool = False) -> str:
             flags=re.I,
         )
     return re.sub(r"\b(?:my\s+)+home(?:,? my home)*\b", "my home", text, flags=re.I)
+
+
+def _in_figures(text: str) -> str:
+    """Numbers written in words as figures: "lots seven and thirty-three" is "lots 7 and 33"."""
+    from community import assistant
+
+    ones = assistant._DIGITS.split("|")
+    teens = assistant._TEENS.split("|")
+    tens = assistant._TENS.split("|")
+    worth = {w: n for n, w in enumerate(ones, 1)} | {w: n for n, w in enumerate(teens, 10)}
+    worth |= {w: 10 * n for n, w in enumerate(tens, 2)}
+
+    def figure(found) -> str:
+        words = found.group(0).lower()
+        if words == "one":
+            return found.group(0)  # "no one", "one home"; in a list of lots: below
+        return str(sum(worth[w] for w in re.findall("|".join(sorted(worth, key=len)[::-1]), words)))
+
+    def large(found) -> str:
+        """ "one hundred and twelve" is 112, "two thousand one hundred" is 2100."""
+        total = last = 0
+        for w in re.findall(r"[a-z]+", found.group(0).lower()):
+            if w in ("hundred", "thousand"):
+                total, last = total + max(last, 1) * (100 if w == "hundred" else 1000), 0
+            elif w != "and":
+                last += worth.get(w, 0)
+        return str(total + last)
+
+    number = assistant.NUMBER_WORD
+    part = rf"(?:{number}|a)[\s-]+(?:hundred|thousand)\b"
+    rest = rf"[\s-]+(?:and\s+)?{number}\b(?![\s-]+(?:hundred|thousand)\b)"
+    text = re.sub(rf"\b{part}(?:[\s-]+{part})?(?:{rest})?", large, text, flags=re.I)
+    text = re.sub(rf"\b{number}\b", figure, text, flags=re.I)
+    return _ONES_IN_A_LIST.sub(lambda m: re.sub(r"\bone\b", "1", m.group(0), flags=re.I), text)
+
+
+_LOTS_OF = (
+    r"\b(?:lots?|units?|parcels?|homes?|houses|properties)\b[\s:#(]*"
+    r"(?:(?:at|numbered|numbers?|nos?\.?)[\s:#(]*)?"
+)
+_A_LIST = (
+    r"\d{1,5}(?:\s*(?:,(?:\s*(?:and|or)\b)?|and\b|or\b|&|/|-|\u2013|to\b|through\b|thru\b)"
+    r"\s*#?\d{1,5}\b){0,60}"
+)
+# "Lots 7 and one". "Lots 7 and 9, one fence" counts too: then the owner of lot 1 gets the link.
+_ONES_IN_A_LIST = re.compile(
+    r"\b(?:lots?|units?)\b[\s:#(]*(?:(?:numbered|numbers?|nos?\.?)[\s:#(]*)?"
+    + _A_LIST.replace(r"\d{1,5}", r"(?:\d{1,5}|one\b)"),
+    re.I,
+)
+
+
+def _in_list(said: str, number) -> bool:
+    """Whether "3, 5 and 7 through 12" holds ``number``."""
+    number = str(number)
+    if number in re.findall(r"\d+", said):
+        return True
+    spans = re.findall(r"(\d+)\s*(?:-|\u2013|to|through|thru)\s*#?(?=(\d+))", said)
+    return number.isdigit() and any(int(a) <= int(number) <= int(b) for a, b in spans)
+
+
+def names_own(user, text: str) -> bool:
+    """Whether ``text`` names the person's own lot or address, also beside others."""
+    if _without_own(user, text) != re.sub(
+        r"\b(?:my\s+)+home\b", "my home", _fold(text), flags=re.I
+    ):
+        return True
+    homes = own_lots(user, rented=True).values()
+    numbers = {str(number) for number, _address in homes}
+    figures = _in_figures(text)
+    for number, address in homes:
+        found = re.match(r"\s*(\d+)[a-z]?\s+([a-z'-]+)", address or "", re.I)
+        lists = [(number, m) for m in re.findall(rf"{_LOTS_OF}({_A_LIST})", figures, re.I)]
+        if found:
+            before = rf"\b({_A_LIST})\s+{re.escape(found.group(2))}\b"
+            lists += [(found.group(1), m) for m in re.findall(before, figures, re.I)]
+        if any(_in_list(said, of) for of, said in lists):
+            return True
+    if not _OF_LOTS.search(text):
+        return False
+    text = _CITED.sub(" ", _in_figures(_without_item_numbers(text)))
+    text = _numbers_out(_ONE_RANGE.sub(" ", text))
+    return any(_in_list(text, number) for number in numbers)
 
 
 # The person's own home and then one more: "my home and 7", "my home/7", "my home vs. seven".

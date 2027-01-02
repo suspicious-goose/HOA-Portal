@@ -292,7 +292,7 @@ feature: sms_helper
 words: text sms message ask question helper reply number answer phone
 1. Open [[My profile]] at the bottom of the menu, find [[Text messages]] and confirm your cell number if you haven't.
 2. Text your question to the number shown there. Your helper answers by text.
-Your balance, payments, requests and the community's news come in the text itself; statements and how you pay come as a link to sign in. It never answers about another home. A question the helper can't answer goes to the board as your request. In an emergency, call 911.
+Your balance, payments, requests and the community's news come in the text itself; statements and how you pay come as a link to sign in. It never answers about another home: a part of a document that names one is left out, with a link to read it. A question the helper can't answer goes to the board as your request. In an emergency, call 911.
 
 ### Add a passkey or change how you sign in
 for: help.view

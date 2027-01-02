@@ -432,6 +432,85 @@ def reply_to(user, question: str, row: HelperText, number: str) -> str:
     return words
 
 
+# Under an answer that leaves out a part about particular homes (D-SMS-PLAIN). "Maybe yours":
+# the portal doesn't say which, and a part about a few homes may hold another rule for theirs.
+LEFT_OUT = "Another part is about particular homes, maybe yours, so I left it out. Read it here:"
+
+
+ROOM = 240  # for a person's own records before the line above
+
+
+def _cut(words: str, room: int) -> str:
+    """``words`` in ``room`` characters, with "..." where something is left off."""
+    if len(words) <= room:
+        return words
+    return words[: room - 3].rsplit(" ", 1)[0].rstrip(" ,;:-.") + "..."
+
+
+def _own_records(mine) -> str:
+    """Their own records before the answer: whole lines, and where the rest is."""
+    said, more = _lines(mine)
+    kept: list[str] = []
+    for line in said:
+        line, hidden = _without_phones(plain(line).strip().rstrip("."))
+        more = more or hidden
+        if len("; ".join([*kept, line])) > ROOM:
+            more = True
+            break
+        kept.append(line)
+    words = "; ".join(kept)
+    words = f"{words[:1].upper()}{words[1:]}. " if words else ""
+    return (
+        f"{words}Sign in for the rest of your own records: {link(reverse('home'))} "
+        if more
+        else words
+    )
+
+
+def _without_the_homes(answer, user, question: str) -> str:
+    """The reply for an answer that touches another home: the same answer without that part, or
+    in plain words what the person finds once signed in (owner 2027-01-02: "plain answers instead
+    of links"). What goes out passes the same check as any answer."""
+    from community import assistant
+
+    def names(text: str) -> bool:
+        return own_home.tells_of_another(user, text)
+
+    quotes = [*answer.given, *answer.sources]
+    about = quotes[0] if quotes else None
+    try:
+        with own_home.one_reading():
+            # The link opens what is left out, which need not be the first source.
+            about = assistant.source_that_names(quotes, names) or about
+            other = assistant.from_what_names_no_home(
+                question, actor=user, names=names, mine=lambda text: own_home.names_own(user, text)
+            )
+    except Exception as exc:  # the link below is an answer too
+        logger.exception("sms_helper.second_answer_failed", extra={"exc_type": type(exc).__name__})
+        other = None
+    where = link((about.url if about else "") or reverse("home"))
+    records = _own_records(answer.mine)  # each line checked already
+    if other is not None and not any(map(names, [_all_words(other), *other.rests_on])):
+        words, _ = _without_phones(plain(f"{other.lead} {other.summary} {other.note}".strip()))
+        label = plain(other.sources[0].label) if other.sources else "the board's own answer"
+        source = f" (Source: {label})"
+        if any(quote.read_once for quote in other.sources):
+            source += " Read from a scan: check the figures on the page itself."
+        words = _cut(words, MAX_REPLY - len(source))
+        return f"{records}{words}{source} {LEFT_OUT} {where}"
+    source = "The board's own answer" if about in answer.given else ""
+    if not source and about:
+        label = plain(about.label)
+        if not own_home.tells_of_another(user, label, strict=True):
+            source = label if label.lower().startswith(("the ", "your ")) else f"The {label}"
+    source = source or "A page in the portal"
+    there = (
+        f"{source} covers that, but it names particular homes, maybe yours, so I can't put it in "
+        f"a text. Sign in to read it: {where}"
+    )
+    return f"{records}{there}"
+
+
 def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int | None, str]:
     """(the answer, the question's row in What people asked, the kind of own records in it)."""
     from community import assistant, assistant_mine
@@ -455,7 +534,9 @@ def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int
         return to_board(user, asked, row, why=NOT_NOW), None, ""
     _for_this_person(answer, user, question, number)
     words = words_for(answer)
-    if words is None:
+    if answer.mine is not None and answer.mine.intent in ("home", "shared"):
+        pass  # refused, whatever the documents hold about it
+    elif words is None:
         why = NOT_NOW if answer.outcome == "failed" else DONT_KNOW
         words = to_board(user, asked, row, why=why)
     elif own_home.tells_of_another(user, _all_words(answer)) or any(
@@ -463,12 +544,7 @@ def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int
     ):
         # Whatever it came from: a document, the AI, the board's own answer. A passage that names
         # a home may be a fact about it, also where the AI's words don't repeat the name.
-        url = next((quote.url for quote in [*answer.given, *answer.sources]), "")
-        if not url and answer.mine is not None and answer.mine.link:
-            url = answer.mine.link[1]
-        words = (
-            f"I can't put that answer in a text. Sign in to see it: {link(url or reverse('home'))}"
-        )
+        words = _without_the_homes(answer, user, question)
     return words, answer.kept_id, answer.mine.intent if answer.mine is not None else ""
 
 

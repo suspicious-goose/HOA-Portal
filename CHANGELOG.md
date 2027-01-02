@@ -11,6 +11,20 @@ then the changes grouped under these headings, in this order and only where
 they apply: Added, Changed, Removed, Fixed, Security, Maintenance. The format
 is described in `docs/claude/development.md` (Release notes).
 
+## 0.246.0 — 2027-01-02
+
+The portal's helper answers by text in plain words more often. When a part of the documents names another home, only that part is left out, and the rest is answered. Nothing needs to be done after installing.
+
+### Changed
+
+- When the documents behind an answer name another home, the helper answers from the parts that don't, says that a part about particular homes is left out, and adds the link to read it. Before, the whole answer was only a link.
+- When nothing of an answer can be texted, the reply names the document that covers the question and says why the answer isn't in the text, then offers the link.
+- A person's own records still go out when a document beside them names another home.
+
+### Security
+
+- The rule that a text never answers about another home stays as strict: the shorter answer passes the same checks, and a section whose amendment names a home isn't used at all.
+
 ## 0.245.0 — 2027-01-02
 
 Text the portal's helper and the answer is in the text itself: your balance, last payment, home, violations and requests, and the community's budget, decisions, events and news. A text never answers about another home, whoever asks.

@@ -156,7 +156,10 @@ register; `asks_elsewhere` and `asks_of_others` refuse a record as the answer to
 explains or about somebody else; `own_question` turns the person's own lot into "my home";
 `tells_of_another` checks every line and every answer's whole words against the register before
 they are cut; `sole_holder` keeps records off a phone confirmed by logins with different homes.
-A new kind of answer needs a case in that test file. `assistant.keep_reply` puts the reply, without links and the person's home, on
+When that check holds an answer back, `sms_helper._without_the_homes` sends the person's own
+records, else a second answer from the passages that name no home
+(`assistant.from_what_names_no_home`, D-SMS-PLAIN) with a line that a part is left out, else which
+document covers it and the link. A new kind of answer needs a case in that test file. `assistant.keep_reply` puts the reply, without links and the person's home, on
 the question's row (`AssistantQuestion.by_text`, `reply`) for What people asked. A new intent stays a link until it is added to `TEXTED`. `Line.by_text` gives a line
 other words or leaves it out; `Line.more` turns into the link. Whole lines only, up to
 `MAX_REPLY`. No
