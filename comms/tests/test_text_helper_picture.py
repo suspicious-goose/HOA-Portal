@@ -95,6 +95,24 @@ def test_the_boards_own_logo_stands_behind_the_picked_helper(
     assert _photo(client, w["owner"]) == logo
 
 
+def test_a_small_logo_fills_the_picture_behind_the_helper():
+    small = png_upload(size=(64, 64)).read()
+    with Image.open(io.BytesIO(helper_pictures.picture("benny", "rose", small))) as img:
+        corners = [(3, 3), (380, 3), (3, 380), (380, 380)]
+        assert [img.getpixel(at) for at in corners] == [(200, 30, 30)] * 4
+
+
+def test_a_logo_that_cant_be_read_leaves_the_leaf_behind_the_helper(
+    client, w, sms_on, fake, number, no_logo, assistant_on
+):
+    _pick(w["owner"], "benny", "rose")
+    with (
+        mock.patch.object(branding, "has_custom_icons", return_value=True),
+        mock.patch.object(branding, "logo_png", side_effect=ConnectionError("store down")),
+    ):
+        assert _photo(client, w["owner"]) == helper_pictures.picture("benny", "rose")
+
+
 def test_no_pick_an_old_pick_or_no_assistant_keeps_the_leaf(
     client, w, sms_on, fake, number, no_logo, assistant_on
 ):

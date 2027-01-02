@@ -103,13 +103,22 @@ def _own_logo(logo: bytes, scheme: str):
     return canvas
 
 
-@functools.lru_cache(maxsize=80)
 def picture(helper: str, scheme: str, logo: bytes | None = None) -> bytes:
     """A square PNG of ``helper`` (a key of HELPERS) in front of the board's
     ``logo`` (an image's bytes), else of the leaf in ``scheme``'s color."""
+    scheme = palettes.valid_scheme(scheme)
+    return _draw(helper, scheme, logo) if logo else _on_leaf(helper, scheme)
+
+
+@functools.lru_cache(maxsize=80)
+def _on_leaf(helper: str, scheme: str) -> bytes:
+    """Kept in memory; pictures with a board's logo are not (each would hold the logo)."""
+    return _draw(helper, scheme, None)
+
+
+def _draw(helper: str, scheme: str, logo: bytes | None) -> bytes:
     from PIL import Image
 
-    scheme = palettes.valid_scheme(scheme)
     with Image.open(OUT / f"{helpers.HELPERS[helper].key}.png") as img:
         art = img.convert("RGBA")
     canvas = (_own_logo(logo, scheme) if logo else _leaf(scheme)).convert("RGBA")

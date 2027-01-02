@@ -13,10 +13,13 @@ person picked, else the logo or the leaf in their color scheme (owner
 from __future__ import annotations
 
 import base64
+import logging
 import re
 
 from django.conf import settings
 from django.http import HttpResponse
+
+logger = logging.getLogger(__name__)
 
 VCARD_TYPE = "text/vcard; charset=utf-8"
 LOGO_SIZE = 192
@@ -101,7 +104,12 @@ def _picture(user) -> bytes:
     scheme = user.color_scheme
     helper = own_helper(user)
     if helper is not None:
-        logo = branding.icon_png(512) if branding.has_custom_icons() else None
+        logo = None
+        if branding.has_custom_icons():
+            try:
+                logo = branding.logo_png()  # as uploaded: a small one is enlarged, not padded
+            except Exception as exc:  # the file store is down: the card still opens, with the leaf
+                logger.warning("Contact card: the logo can't be read (%s)", type(exc).__name__)
         return helper_pictures.picture(helper.key, scheme, logo)
     if scheme in palettes.BY_KEY and not branding.has_custom_icons():
         return (branding.STATIC_DIR / "schemes" / scheme / f"icon-{LOGO_SIZE}.png").read_bytes()

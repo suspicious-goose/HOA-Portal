@@ -1,0 +1,55 @@
+{
+ "branch": "claude/project-thread-uz7wsj",
+ "reviewed_commit": "0650f48a9ea77145105d3af679d8f7c4ad6a31d2",
+ "reviewed_at": "2027-01-02 21:18 UTC",
+ "reviewer": "stand-in",
+ "status": "done",
+ "passes": 2,
+ "findings": [
+  {
+   "id": "SIR-001",
+   "severity": "medium",
+   "title": "A board logo smaller than 512 px is not enlarged behind the helper and is mostly hidden; the new test for it fails",
+   "file": "comms/text_info.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "uses the logo as uploaded, enlarged to the whole square; small logo tested"
+  },
+  {
+   "id": "SIR-501",
+   "severity": "medium",
+   "title": "A logo under 512 px is never enlarged, so it hides behind the helper, and the branch's own test fails on it",
+   "file": "comms/helper_pictures.py",
+   "line": 99,
+   "outcome": "fixed",
+   "note": "same fault as SIR-001"
+  },
+  {
+   "id": "SIR-502",
+   "severity": "low",
+   "title": "Someone who never picked a helper is told to delete their saved contact for nothing",
+   "file": "templates/comms/partials/helper_card_note.html",
+   "line": 4,
+   "outcome": "fixed",
+   "note": "without a pick, only a card saved with another picture is named"
+  },
+  {
+   "id": "SIR-503",
+   "severity": "low",
+   "title": "The picture cache keeps up to 80 copies of the board's logo in each web process",
+   "file": "comms/helper_pictures.py",
+   "line": 106,
+   "outcome": "fixed",
+   "note": "pictures with a board's logo are not kept in memory"
+  },
+  {
+   "id": "SIR-504",
+   "severity": "low",
+   "title": "An unreadable logo file now breaks the contact card for people who picked a helper",
+   "file": "comms/text_info.py",
+   "line": 104,
+   "outcome": "fixed",
+   "note": "the leaf stands in and the error's class is logged; tested"
+  }
+ ]
+}
