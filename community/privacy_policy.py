@@ -309,7 +309,7 @@ def periods() -> list[tuple[str, str]]:
                     f"{days:,} days, without your name."
                     + (
                         " When you ask by text, our reply too. The board can read them."
-                        if features.enabled("sms_helper")
+                        if features.enabled("sms_helper") or assistant.replies_kept()
                         else ""
                     )
                 )

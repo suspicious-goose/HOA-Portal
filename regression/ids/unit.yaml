@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68524
+# highest issued: UNIT-68538
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31890,3 +31890,17 @@ UNIT-68521: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_member
 UNIT-68522: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lots with an easement: 7-20 feet, 9-30 feet]"
 UNIT-68523: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Each home has 2 parking spaces.]"
 UNIT-68524: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[An owner answers\\n30 days after the notice and pays\\n15 days later.]"
+UNIT-68525: "comms/tests/test_sms_helper.py::test_a_kept_reply_names_no_one_of_the_home_and_no_request"
+UNIT-68526: "comms/tests/test_sms_helper.py::test_the_policy_tells_of_kept_replies_also_once_the_feature_is_off"
+UNIT-68527: "comms/tests/test_sms_helper.py::test_a_long_list_still_tells_the_board_what_is_left_out"
+UNIT-68528: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[LOTS (1) AND (2) ARE EXEMPT.]"
+UNIT-68529: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Homes (1) and (2) are exempt.]"
+UNIT-68530: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Parcels (1) and (2) are exempt.]"
+UNIT-68531: "comms/tests/test_own_home.py::test_the_lots_an_article_names_in_its_heading_are_kept[ -Easements on Lots 7 and 9.]"
+UNIT-68532: "comms/tests/test_own_home.py::test_the_lots_an_article_names_in_its_heading_are_kept[ -LOTS SEVEN AND NINE]"
+UNIT-68533: "comms/tests/test_own_home.py::test_the_lots_an_article_names_in_its_heading_are_kept[\\n-Easements on Lots 7 and 9.]"
+UNIT-68534: "comms/tests/test_own_home.py::test_the_lots_an_article_names_in_its_heading_are_kept[\\n-LOTS SEVEN AND NINE]"
+UNIT-68535: "comms/tests/test_own_home.py::test_an_articles_ordinary_heading_is_still_left_out"
+UNIT-68536: "comms/tests/test_own_home.py::test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal[Grant]"
+UNIT-68537: "comms/tests/test_own_home.py::test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal[Hill]"
+UNIT-68538: "comms/tests/test_own_home.py::test_a_home_sold_while_the_answer_is_made_is_not_told"

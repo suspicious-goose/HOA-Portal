@@ -37,7 +37,7 @@ from django.utils.crypto import salted_hmac
 
 from comms import own_home, sms
 from comms.models import HelperText, HelperTextState, HelperTextWhy
-from core import rate_limit
+from core import policy, rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -258,7 +258,7 @@ def _for_this_person(answer, user, question: str, number: str) -> None:
     that names another home is left out. Someone on the board or a committee is told that they
     get what every owner can see, so "nothing on the calendar" isn't taken for all of it."""
     from community import assistant_mine
-    from core import navigation, policy
+    from core import navigation
 
     mine = answer.mine
     if answer.outcome == "answered" and own_home.asks_a_fact_elsewhere(user, question):
@@ -299,7 +299,8 @@ def _for_this_person(answer, user, question: str, number: str) -> None:
         return
     roles = policy.roles_for(user)
     if mine.intent in LEAVES_OUT and (roles.committee_ids or navigation.has_modes(roles.groups)):
-        mine.lines.append(assistant_mine.Line(NOT_LISTED))
+        # First, so a long list never pushes it out of the text.
+        mine.lines.insert(0, assistant_mine.Line(NOT_LISTED))
 
 
 def _all_words(answer) -> str:
@@ -417,36 +418,41 @@ def reply_to(user, question: str, row: HelperText, number: str) -> str:
     question, for the board (What people asked)."""
     from community import assistant
 
-    words, kept_id = _answer(user, question, row, number)
+    homes = set(own_home.own_lots(user))
+    words, kept_id, about = _answer(user, question, row, number)
+    # A sale recorded while the answer was made: it may be about a home that is no longer theirs.
+    policy.invalidate_roles()
+    if set(own_home.own_lots(user)) != homes:
+        words = f"Your homes changed just now. Sign in to see it: {link(reverse('home'))}"
     try:
         with transaction.atomic():
-            assistant.keep_reply(kept_id, words, actor=user)
+            assistant.keep_reply(kept_id, words, actor=user, about=about)
     except Exception as exc:  # never costs the person their answer
         logger.warning("sms_helper.reply_not_kept", extra={"exc_type": type(exc).__name__})
     return words
 
 
-def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int | None]:
-    """(the answer, the question's row in What people asked)."""
+def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int | None, str]:
+    """(the answer, the question's row in What people asked, the kind of own records in it)."""
     from community import assistant, assistant_mine
 
     if own_home.names_another(user, question):
         where = link(reverse("home"))
-        return f"{own_home.REFUSAL} To tell the board something, sign in: {where}", None
+        return f"{own_home.REFUSAL} To tell the board something, sign in: {where}", None, ""
     asked, question = question, own_home.own_question(user, question)
     if len(question) > assistant.MAX_QUESTION:
-        return to_board(user, asked, row, why="That's a long one for me"), None
+        return to_board(user, asked, row, why="That's a long one for me"), None, ""
     if assistant.state(user) == "used_up" and not assistant_mine.quick_for(user, question):
-        return fit(assistant.used_up_words(user)), None
+        return fit(assistant.used_up_words(user)), None, ""
     try:
         answer = assistant.ask(question, actor=user, by_text=True)
     except assistant.AssistantError as exc:
         if len(question) < 3:
-            return str(exc), None
-        return to_board(user, asked, row, why=NOT_NOW), exc.kept_id
+            return str(exc), None, ""
+        return to_board(user, asked, row, why=NOT_NOW), exc.kept_id, ""
     except Exception as exc:  # a fault in one answer: a person gets the question instead
         logger.exception("sms_helper.ask_failed", extra={"exc_type": type(exc).__name__})
-        return to_board(user, asked, row, why=NOT_NOW), None
+        return to_board(user, asked, row, why=NOT_NOW), None, ""
     _for_this_person(answer, user, question, number)
     words = words_for(answer)
     if words is None:
@@ -463,7 +469,7 @@ def _answer(user, question: str, row: HelperText, number: str) -> tuple[str, int
         words = (
             f"I can't put that answer in a text. Sign in to see it: {link(url or reverse('home'))}"
         )
-    return words, answer.kept_id
+    return words, answer.kept_id, answer.mine.intent if answer.mine is not None else ""
 
 
 # --- Reading and answering -------------------------------------------------------------

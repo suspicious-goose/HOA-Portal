@@ -229,22 +229,39 @@ def _others(mine) -> list[tuple]:
         return [(number, _line(address)) for number, address in rows]
 
 
+def _at_home(user, mine) -> set[int]:
+    """The people of this login's own homes, by id."""
+    from community.models import AccountContact, Ownership
+
+    home = {policy.roles_for(user).person_id}
+    home |= set(
+        Ownership.objects.active().filter(lot_id__in=mine).values_list("person_id", flat=True)
+    )
+    home |= set(
+        AccountContact.objects.active()
+        .filter(account__lot_id__in=mine)
+        .values_list("person_id", flat=True)
+    )
+    return home - {None}
+
+
+def household(user) -> list[str]:
+    """The names of the people of this login's own homes, the longest first."""
+    from community.models import Person
+
+    with system_access("text: the person's own household"):
+        rows = Person.objects.filter(pk__in=_at_home(user, own_lots(user)))
+        names = [n or "" for row in rows for n in (row.display_name, row.legal_name)]
+    return sorted({" ".join(n.split()) for n in names} - {""}, key=len, reverse=True)
+
+
 def _people(user, mine, *, board: bool) -> tuple[list[tuple[str, bool]], set[str]]:
     """([(name, whether every owner may read it)] of the people outside this person's own homes,
     the words of the names in them). ``board``: a board member's name is one owners read."""
-    from community.models import AccountContact, BoardSeat, Ownership, Person
+    from community.models import BoardSeat, Person
 
     with system_access("text: the other people"):
-        home = {policy.roles_for(user).person_id}
-        home |= set(
-            Ownership.objects.active().filter(lot_id__in=mine).values_list("person_id", flat=True)
-        )
-        home |= set(
-            AccountContact.objects.active()
-            .filter(account__lot_id__in=mine)
-            .values_list("person_id", flat=True)
-        )
-        home.discard(None)
+        home = _at_home(user, mine)
         seats = set(BoardSeat.objects.active().values_list("person_id", flat=True)) if board else ()
         people, ours = set(), set()
         for pk, *names in Person.objects.values_list("pk", "display_name", "legal_name"):
@@ -424,16 +441,22 @@ def asks_of_others(question: str) -> bool:
     )
 
 
+_A_HOME_BEFORE = re.compile(
+    r"\b(?:lot|unit|home|house|parcel|residence|propert(?:y|ie)|address(?:e)?)s?"
+    r"(?:\s+(?:numbers?|nos?\.?|#))?\s*$",
+    re.I,
+)
+
+
 def _without_item_numbers(text: str) -> str:
     """Numbered items ("1. ... 2. ...", "(1) ... (2) ...") without their numbers: only a run that
     counts up from 1, so a lot's number after a colon stays."""
-    marks = (
-        r"(?:^|(?<=[:\n;.,]))\s*(\d{1,2})\.\s",
-        r"(?<!\bLot )(?<!\blot )(?<!\bLots )(?<!\blots )(?<!\bUnit )\((\d{1,2})\)\s",
-    )
+    marks = (r"(?:^|(?<=[:\n;.,]))\s*(\d{1,2})\.\s", r"\((\d{1,2})\)\s")
     for mark in marks:
         run = []
         for found in re.finditer(mark, text):
+            if _A_HOME_BEFORE.search(text[: found.start()]):
+                continue  # "HOMES (1) and (2)": the homes' own numbers
             if int(found.group(1)) == len(run) + 1:
                 run.append(found)
         if len(run) >= 2:
@@ -554,6 +577,10 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
             if key in ours:
                 continue
             if key in _EVERYDAY or key in streets or key in assistant.COMMON:
+                # "Grant's fence was approved", never "grant access" or "the park's hours".
+                named = rf"(?:{_spelled(word.capitalize())}|{_spelled(word.upper())})"
+                if re.search(rf"\b{named}(?:'s|'S|s'|S')\s[^.;\n]{{0,40}}\b(?i:{_MATTER})\b", said):
+                    return True
                 if strict and re.search(
                     rf"\b(?:{_ABOUT_SOMEONE})\b[^.]{{0,12}}?\b{w}\b(?!\s+[a-z])|\b{w}'s\b|"
                     rf"\b[A-Z]\.\s*{w}\b",

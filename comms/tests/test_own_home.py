@@ -631,6 +631,9 @@ PASSAGES = [
     "Homes exempt from this rule: 212,214",
     "Lots with an easement: 7,101,102",
     "Lots (1) and (2) are exempt.",
+    "LOTS (1) AND (2) ARE EXEMPT.",
+    "Homes (1) and (2) are exempt.",
+    "Parcels (1) and (2) are exempt.",
     "Lot (1) has a drainage easement. Lot (2) has a sewer easement.",
     "The board will contact Karen O'Malley about the fence violation.",
     "Homes with violations: 7 parking complaint",
@@ -865,3 +868,74 @@ def test_a_passage_is_checked_with_what_stands_above_it(on, register, rows):
         texts = assistant._whole_sections([made[-1]])
     assert not own_home.tells_of_another(None, rows[-1][1])
     assert any(own_home.tells_of_another(None, text) for text in texts)
+
+
+@pytest.mark.parametrize("title", ["Easements on Lots 7 and 9.", "LOTS SEVEN AND NINE"])
+@pytest.mark.parametrize("gap", [" ", "\n"])
+def test_the_lots_an_article_names_in_its_heading_are_kept(on, next_door, fake, phone, title, gap):
+    """From the document's own words: the heading used to be taken out of the library."""
+    from community import docread
+    from community.tests.test_assistant_b import _txt
+
+    if gap == "\n":
+        title = title.upper()
+    words = f"ARTICLE VII{gap}{title}\nSection 7.1 A drainage easement runs along the rear line."
+    docread.upload("declaration", _txt(words, "d.txt"), actor=on["board"])
+
+    def answered(question, passages, pages, **_kw):
+        cited = [p["id"] for p in passages if "rear line" in p["text"]]
+        summary = "A drainage easement runs along the rear line."
+        reply = {"found": True, "summary": summary, "passages": cited, "next_step": "none"}
+        return reply | {"intent": "none"}
+
+    fake.sent.clear()
+    phone.add("Where does a drainage easement run?")
+    with mock.patch("core.ai.answer_question", side_effect=answered):
+        sms_helper.poll()
+    said = _said(fake)
+    assert "I can't put that answer in a text" in said and "rear line" not in said
+
+
+def test_an_articles_ordinary_heading_is_still_left_out():
+    text = "ARTICLE VI\nUSE RESTRICTIONS\nSection 6.1 No fence may be taller than four feet."
+    assert [number for number, _ in assistant.split_sections(text)] == ["6.1"]
+
+
+@pytest.mark.parametrize("surname", ["Grant", "Hill"])
+def test_an_everyday_surname_with_a_matter_of_theirs_stays_in_the_portal(on, next_door, surname):
+    with system_access("t"):
+        person = next_door["owner"].person
+        person.display_name = person.legal_name = f"Will {surname}"
+        person.save()
+    held = lambda words: own_home.tells_of_another(on["owner"], words)  # noqa: E731
+    assert held(f"{surname}'s fence was approved.")
+    assert held(f"{surname.upper()}'S VARIANCE WAS DENIED.")
+    for fine in (
+        "The board may grant access to the basin.",
+        "The park's hours are 8 AM to dusk, and no fence may block it.",
+        f"The {surname.lower()}'s fence needs paint.",
+    ):
+        assert not held(fine), fine
+
+
+def test_a_home_sold_while_the_answer_is_made_is_not_told(on, next_door, fake, phone):
+    from core import policy
+
+    def sold(question, **_kw):
+        roles = policy.roles_for(on["owner"])
+        mine = assistant_mine.answer("balance", on["owner"], None, question, by_text=True)
+        assert mine.lines and roles.account_lot_ids
+        with system_access("t"):  # in another process: this one's copy of the roles stays
+            from community.models import Ownership
+
+            Ownership.objects.filter(lot=on["lot"]).update(
+                start_date=days_ago(30), end_date=days_ago(1)
+            )
+        return assistant.Answer("mine", mine=mine)
+
+    fake.sent.clear()
+    phone.add("What do I owe?")
+    with mock.patch("community.assistant.ask", side_effect=sold):
+        sms_helper.poll()
+    said = _said(fake)
+    assert "$" not in said and "Sign in to see it" in said

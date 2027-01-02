@@ -348,6 +348,53 @@ def test_the_board_reads_the_replies_without_who_asked(on, fake, phone, client):
         assert policy.PERMISSIONS["assistant.review"] <= policy.PERMISSIONS[permission]
 
 
+def test_a_kept_reply_names_no_one_of_the_home_and_no_request(on, fake, phone, client):
+    """A board member of the same home may be kept from its private requests (D184)."""
+    from community.models import AssistantQuestion
+    from community.tests.test_assistant_lookups import _owner_request
+    from core.scoping import system_access
+
+    lot, person = on["lot"], on["owner"].person
+    with system_access("t"):
+        lot.street_address = "123 Jos\u00e9 Road"
+        lot.save()
+        person.display_name = person.legal_name = "Ren\u00e9e Marsh"
+        person.save()
+    _owner_request(lot, on["owner"], subject="About my divorce")
+    assert "About my divorce" in _ask(phone, fake, "Requests of mine?", intent="my_requests")
+    assert "123 Jose Road" in _ask(phone, fake, "what lot is mine")
+    replies = list(AssistantQuestion.objects.order_by("pk").values_list("reply", flat=True))
+    assert replies[0] == "(their requests)"
+    assert "(their home)" in replies[1] and "Jose" not in replies[1]
+    row = AssistantQuestion.objects.last()
+    words = "Ren\u00e9e Marsh and Renee Marsh own it."
+    assistant.keep_reply(row.pk, words, actor=on["owner"], about="my_home")
+    row.refresh_from_db()
+    assert "Marsh" not in row.reply
+    client.force_login(on["board"])
+    assert "divorce" not in client.get(reverse("assistant_asked")).content.decode()
+
+
+def test_the_policy_tells_of_kept_replies_also_once_the_feature_is_off(on, fake, phone):
+    from community import privacy_policy
+    from community.models import AssistantQuestion
+    from core import features
+
+    real = features.enabled
+    _ask(phone, fake, "What do I owe?")
+    off = lambda key, *a, **k: key != "sms_helper" and real(key, *a, **k)  # noqa: E731
+    with mock.patch("core.features.enabled", side_effect=off):
+        assert "our reply too" in str(privacy_policy.periods())
+        AssistantQuestion.objects.update(reply="")
+        assert "our reply too" not in str(privacy_policy.periods())
+
+
+def test_a_long_list_still_tells_the_board_what_is_left_out():
+    lines = [sms_helper.NOT_LISTED] + [f"{'Picnic ' * 28}{n}" for n in range(3)]
+    said = sms_helper._whole_lines(lines, "/events/", more=False)
+    assert sms_helper.NOT_LISTED in said and "More:" in said
+
+
 def test_the_reply_about_a_forwarded_question_has_no_link_to_it(on, fake, phone):
     from community.models import AssistantQuestion
 

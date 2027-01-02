@@ -834,6 +834,9 @@ HEADINGS = ("Article", "Part", "Chapter")
 PAGE_NUMBER = re.compile(r"(?m)^[ \t]*\d{1,3}[ \t]*$")
 
 
+_HAS_NUMBER = re.compile(rf"\d|\b{NUMBER_WORD}\b", re.I)
+
+
 def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
     """The text with every Article heading taken out, and where each Article
     starts. A heading printed just after its first section's number ("6.1",
@@ -849,6 +852,10 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
             kind, num = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
             marks.append((sum(len(x) for x in out), f"{kind.title()} {num}"))
         out.append("\n")
+        # "ARTICLE VII Easements on Lots 7 and 9" says whom the sections under it are about: kept.
+        title = text[m.end(2) if m.group(1) else m.end(4) : m.end()]
+        if _HAS_NUMBER.search(title):
+            out.append(f"{m.group(0).strip()}\n")
         pos = m.end()
     out.append(text[pos:])
     return "".join(out), marks
@@ -884,7 +891,9 @@ def split_sections(text: str) -> list[tuple[str, str]]:
             stop = items[j + 1].start() if j + 1 < len(items) else len(body)
             piece = body[m.start() : stop].strip()
             pieces.extend((f"{number}({m.group(1)})", chunk) for chunk in _cut(piece))
-    return [(n, t) for n, t in pieces if len(re.sub(r"\W", "", t)) >= 20]
+    return [
+        (n, t) for n, t in pieces if len(re.sub(r"\W", "", t)) >= 20 or ARTICLE.match(t.lstrip())
+    ]
 
 
 def _cut(text: str) -> list[str]:
@@ -1041,7 +1050,8 @@ def _amendments_of(passage, sent: list) -> list:
 # Bump when split_sections cuts documents differently, so every library is
 # rebuilt once (2: Article headings end a piece, 2026-12-18).
 # 3: passages kept word for word (D-ASSISTANT-CONTEXT); 4: sections 8.10 and up (D-ASSISTANT-COMMON)
-SPLIT_VERSION = 5  # 5: PART and CHAPTER headings (D-ACORN-APPROVAL)
+# 5: PART and CHAPTER headings (D-ACORN-APPROVAL); 6: a heading with a number (D-SMS-HELPER)
+SPLIT_VERSION = 6
 
 
 def amended_passages(register=None) -> list[dict]:
@@ -2359,23 +2369,40 @@ def _record_question(
     return row.pk
 
 
-def keep_reply(question_id: int | None, reply: str, *, actor) -> None:
+def keep_reply(question_id: int | None, reply: str, *, actor, about: str = "") -> None:
     """The reply a texted question got, for What people asked: links out (one may open the
-    person's own request) and their homes' addresses and lots, since the page never says who
-    asked."""
+    person's own request) and their homes' addresses, lots and people, since the page never says
+    who asked. ``about``: the kind of their own records in it. Their requests are never kept: a
+    board member of the same home may not be allowed to read them (D184)."""
+    from comms import own_home
+    from comms.sms_helper import plain
     from community.models import AssistantQuestion, Lot
 
     if question_id is None:
         return
+    if about == "my_requests":
+        reply = "(their requests)"
+    if about in assistant_mine.OF_A_HOME:  # elsewhere a name is one that every owner reads
+        for name in own_home.household(actor):
+            for words in {name, plain(name)}:
+                reply = re.sub(rf"\b{re.escape(words)}\b", "(their household)", reply, flags=re.I)
     reply = re.sub(r"https?://\S+", "(link)", reply)
     homes = Lot.objects.for_user(actor).filter(pk__in=policy.roles_for(actor).account_lot_ids)
     for number, address in homes.values_list("number", "street_address"):
         street = re.split(r"[,\n]", (address or "").strip())[0]
-        for words in filter(None, (" ".join((address or "").split()), " ".join(street.split()))):
+        said = (address or "", plain(address or ""), street, plain(street))
+        for words in filter(None, (" ".join(part.split()) for part in said)):
             spaced = r"\s+".join(map(re.escape, words.split()))
             reply = re.sub(spaced, "(their home)", reply, flags=re.I)
         reply = re.sub(rf"\blot {re.escape(str(number))}\b", "(their lot)", reply, flags=re.I)
     AssistantQuestion.objects.filter(pk=question_id, by_text=True).update(reply=reply[:1000])
+
+
+def replies_kept() -> bool:
+    """Whether the reply to a texted question is still kept, also once the feature is off."""
+    from community.models import AssistantQuestion
+
+    return AssistantQuestion.objects.filter(by_text=True).exclude(reply="").exists()
 
 
 def thinking() -> str:

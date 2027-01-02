@@ -4476,9 +4476,9 @@ _SPECS = [
     _spec("testers.added", "A tester added to a test system's Testers list", "count"),
     _spec("testers.removed", "A tester removed from a test system's Testers list", "count"),
     # The test phone on Testers (b085): the setting's name only, never the number.
-    _spec("testers.phone_changed", "A tester's phone for texts set or removed on Testers", "set"),
-    _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
-    _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
+    _spec("testers.phone_changed", "A tester's phone for texts set or removed", "set"),
+    _spec("testers.test_phone_set", "A test system's test phone saved", "setting"),
+    _spec("testers.test_phone_cleared", "A test system's test phone removed", "setting"),
     # Go-live early sign-up (D-GOLIVE-SIGNUP): settings and counts only.
     _spec(
         "comms.signups_changed",

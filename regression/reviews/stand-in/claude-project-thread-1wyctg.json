@@ -545,10 +545,11 @@
    "title": "A lettered item was checked without the heading that names the homes",
    "file": "community/assistant.py",
    "line": 2206,
-   "outcome": "open",
+   "outcome": "fixed",
    "history": [
     "fixed: fixed before the release, with tests"
-   ]
+   ],
+   "note": "headings are kept in the library too; tests from the document's own text"
   },
   {
    "id": "SIR-929",
