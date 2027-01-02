@@ -293,8 +293,8 @@ def test_words_about_another_home_never_go_out(on, next_door, fake, phone, words
         {"summary": words, "quotes": [quote]},
         {"summary": "See below.", "quotes": [typed]},
     ):
-        said = _ask(phone, fake, "Who has an easement?", outcome="answered", **kept)
-        assert "I can't put that answer in a text" in said and "/documents/1/" in said
+        said = _ask(phone, fake, "Is there an easement?", outcome="answered", **kept)
+        assert "I can't put it in a text" in said and "/documents/1/" in said
         assert words not in said
     for intent, question in (("decisions", "What did the board decide?"), ("balance", "my dues")):
         mine = assistant_mine.Mine(
@@ -324,8 +324,8 @@ def test_ordinary_words_go_out(on, next_door, words):
 
 def test_a_cut_answer_is_checked_before_it_is_cut(on, next_door, fake, phone):
     words = "x" * (sms_helper.MAX_REPLY - 4) + " 212 Orchard Way"
-    said = _ask(phone, fake, "Who has an easement?", outcome="answered", summary=words)
-    assert "I can't put that answer in a text" in said
+    said = _ask(phone, fake, "Is there an easement?", outcome="answered", summary=words)
+    assert "I can't put it in a text" in said
 
 
 def test_a_street_like_ones_own_is_another_home(on, next_door):
@@ -696,6 +696,7 @@ def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(regist
 
 
 ORDINARY = [
+    "Everyone at your home (adults and teens, kids 5-12, under 5) may come.",
     "Fences: 4 to 6 feet.",
     "Sheds: 10 x 12 feet.",
     "Hearing: 7 to 9 pm.",
@@ -819,7 +820,7 @@ def test_an_answer_from_a_passage_that_names_a_home_is_a_link(on, next_door, fak
     kept["summary"] = "There is a drainage easement along the rear line."
     for texts in ([passage], ["A rule.", "The owner of [removed] may keep a shed."]):
         said = _ask(phone, fake, "Is there an easement?", rests_on=texts, **kept)
-        assert "I can't put that answer in a text" in said and "drainage" not in said
+        assert "I can't put it in a text" in said and "drainage" not in said
     said = _ask(phone, fake, "Is there an easement?", rests_on=["Every lot has one."], **kept)
     assert "drainage easement" in said
 
@@ -846,7 +847,7 @@ def test_a_real_document_that_names_a_home_is_a_link_by_text(on, next_door, fake
         sms_helper.poll()
     assert seen and ADDRESS not in " ".join(seen)
     said = _said(fake)
-    assert "I can't put that answer in a text" in said and "rear line" not in said
+    assert "I can't put it in a text" in said and "rear line" not in said
 
 
 def test_a_lettered_item_is_checked_with_its_heading(on, next_door, fake, phone):
@@ -873,7 +874,7 @@ def test_a_lettered_item_is_checked_with_its_heading(on, next_door, fake, phone)
     with mock.patch("core.ai.answer_question", side_effect=answered):
         sms_helper.poll()
     said = _said(fake)
-    assert "I can't put that answer in a text" in said and "twenty feet" not in said
+    assert "I can't put it in a text" in said and "twenty feet" not in said
 
 
 @pytest.mark.parametrize(
@@ -936,7 +937,7 @@ def test_the_lots_an_article_names_in_its_heading_are_kept(on, next_door, fake, 
     with mock.patch("core.ai.answer_question", side_effect=answered):
         sms_helper.poll()
     said = _said(fake)
-    assert "I can't put that answer in a text" in said and "rear line" not in said
+    assert "I can't put it in a text" in said and "rear line" not in said
 
 
 def test_an_articles_ordinary_heading_is_still_left_out():
@@ -1029,3 +1030,507 @@ def test_a_text_reads_only_what_every_owner_may(on):
 def test_the_communitys_own_name_is_no_street(register):
     assert not own_home.tells_of_another(None, "Lot 12, Oak Creek Farms: no violations.")
     assert own_home.tells_of_another(None, "Lot 12, Oak Creek Lane: no violations.")
+
+
+# --- Plain answers instead of links (D-SMS-PLAIN, owner 2027-01-02) --------------------
+
+
+def _library(on, *documents):
+    from community import docread
+    from community.tests.test_assistant_b import _txt
+
+    for n, (kind, words) in enumerate(documents):
+        docread.upload(kind, _txt(words, f"d{n}.txt"), actor=on["board"])
+
+
+def _reader(summaries):
+    """An AI that answers from the first passage holding one of these words; what it was sent."""
+    sent = []
+
+    def answered(question, passages, pages, **_kw):
+        sent.append(passages)
+        for word, summary in summaries.items():
+            cited = [p["id"] for p in passages if word in p["text"]]
+            if cited:
+                reply = {"found": True, "summary": summary, "passages": cited[:1]}
+                return reply | {"intent": "none", "next_step": "none"}
+        return {"found": False, "summary": "", "passages": [], "intent": "none"}
+
+    return sent, mock.patch("core.ai.answer_question", side_effect=answered)
+
+
+FENCES = (
+    "Section 4.1 Fences on lots 7 and 9 may be eight feet tall.\n"
+    "Section 4.2 A fence may be six feet tall and needs approval from the committee.\n"
+)
+
+
+def _texted(phone, fake, question) -> str:
+    fake.sent.clear()
+    phone.add(question)
+    sms_helper.poll()
+    return _said(fake)
+
+
+def test_the_part_about_other_homes_is_left_out_and_the_rest_is_told(on, next_door, fake, phone):
+    _library(on, ("declaration", FENCES))
+    sent, reader = _reader(
+        {"eight feet": "A fence may be eight feet tall.", "six feet": "A fence may be six feet."}
+    )
+    with reader:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "six feet" in said and "eight" not in said and "Section 4.2" in said
+    assert "left it out. Read it here: http" in said and "lots 7" not in said
+    assert len(sent) == 2 and "eight feet" not in str(sent[1])
+
+
+def test_with_nothing_else_to_say_it_says_what_is_there(on, next_door, fake, phone):
+    _library(on, ("declaration", "Section 4.1 Fences on lots 7 and 9 may be eight feet tall."))
+    _sent, reader = _reader({"eight feet": "A fence may be eight feet tall."})
+    with reader:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "Section 4.1 covers that, but it names particular homes" in said
+    assert "eight" not in said and "Sign in to read it: http" in said
+
+
+def test_an_amendment_that_names_homes_takes_its_section_along(on, next_door, fake, phone):
+    """Left out alone, the old rule would go out as if nothing had changed it."""
+    from community.models import AssistantPassage
+
+    _library(on, ("declaration", FENCES))
+    assistant.ensure_library()
+    names = lambda text: own_home.tells_of_another(on["owner"], text)  # noqa: E731
+    sent, reader = _reader({"six feet": "A fence may be six feet tall."})
+    with reader:
+        found = assistant.from_what_names_no_home(
+            "How tall may a fence be?", actor=on["owner"], names=names, mine=lambda text: False
+        )
+        assert found is not None and "six feet" in found.summary
+        with system_access("t"):
+            first = AssistantPassage.objects.filter(source="document").first()
+            AssistantPassage.objects.create(
+                source="document",
+                kind="amendment",
+                document=first.document,
+                title="First Amendment",
+                label="First Amendment",
+                url="/documents/1/",
+                section="",
+                amends="4.2",
+                text="Section 4.2 is replaced: fences on lots 7 and 9 may be ten feet tall.",
+                position=999,
+            )
+        sent.clear()
+        found = assistant.from_what_names_no_home(
+            "How tall may a fence be?", actor=on["owner"], names=names, mine=lambda text: False
+        )
+    assert found is None and "six feet" not in str(sent)
+
+
+def test_the_second_answer_passes_the_same_check(on, next_door, fake, phone):
+    """Whatever the AI makes of clean passages: a name in its own words keeps it back."""
+    _library(on, ("declaration", FENCES))
+    _sent, reader = _reader(
+        {
+            "eight feet": "A fence may be eight feet tall.",
+            "six feet": "A fence needs approval from the committee, as for lot 9.",
+        }
+    )
+    with reader:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "lot 9" not in said and "can't put it in a text" in said
+
+
+def test_their_own_records_still_go_out_beside_a_passage_about_others(on, next_door, fake, phone):
+    quote = assistant.Quote("Declaration", "x", "/documents/1/")
+    mine = assistant_mine.Mine("balance", "H", [assistant_mine.Line("You owe $5.00")], ("O", "/r/"))
+    said = _ask(
+        phone,
+        fake,
+        "what are my dues",
+        outcome="answered",
+        summary="Dues are monthly.",
+        quotes=[quote],
+        rests_on=["Lots 7 and 9 pay no dues."],
+        mine=mine,
+    )
+    assert "You owe $5.00" in said and "monthly" not in said
+
+
+@pytest.mark.parametrize(
+    ("item", "told"),
+    [
+        ("(k) Lots 7 and 9 may have a fence eight feet tall.", True),
+        ("(k) The items above apply to Lots 7 and 9.", False),
+        ("(k) Only Lots 7 and 9 may keep chickens.", False),
+    ],
+)
+def test_one_item_about_other_homes_does_not_hide_the_whole_section(
+    on, next_door, fake, phone, item, told
+):
+    """Left out alone only when it says nothing of the items beside it."""
+    rules = "Section 5.1 Use of lots. The lots are subject to these restrictions.\n"
+    rules += "(b) A fence may be six feet tall and made of wood.\n"
+    _library(on, ("declaration", f"{rules}{item}\n"))
+    _sent, reader = _reader({"six feet": "A fence may be six feet tall and made of wood."})
+    with reader:
+        said = _texted(phone, fake, "How tall may a wood fence be?")
+    assert ("six feet" in said) is told and "eight" not in said and "ots 7" not in said
+    assert ("left it out" if told else "can't put it in a text") in said
+
+
+def test_no_guide_help_page_or_how_to_is_held_back(on):
+    """What is written for every owner names no home: a new rule here that holds one is wrong."""
+    from community import howtos
+    from community.models import AssistantPassage
+
+    assistant.ensure_library()
+    texts = {f"{h.title}: {h.text}" for h in howtos.all_howtos()}
+    for passage in AssistantPassage.objects.exclude(source="setting"):
+        texts |= set(assistant._whole_sections([passage]))
+    held = [text[:200] for text in texts if own_home.tells_of_another(on["owner"], text)]
+    assert len(texts) > 300 and not held
+
+
+WOOD = "A fence may be eight feet tall and made of wood."
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        f"(a) On Lots 7 and 9 along the state highway:\n(i) {WOOD}",
+        f"(a) On Lots 7 and 9:\n(i) {WOOD}",
+        "(a) Lots 7 and 9 face the road.\n(b) Their owners may build a fence eight feet tall.",
+        "(a) Lots 7 and 9 face the road.\n(b) On such lots a fence may be eight feet tall.",
+        "(a) Lots 7 and 9 are Road Lots.\n(b) A Road Lot may have a fence eight feet tall.",
+        f"(a) {WOOD}\n(b) Lots {{mine}} and 7 may not have a fence.",
+        f"(a) {WOOD}\n(b) Lots 1 through 99999 may not have a fence.",
+    ],
+)
+def test_a_rule_that_leans_on_an_item_about_other_homes_is_not_told(
+    on, next_door, fake, phone, items
+):
+    items = items.replace("{mine}", str(on["lot"].number))
+    _library(on, ("declaration", f"Section 5.1 Use of lots. These rules apply.\n{items}\n"))
+    _sent, reader = _reader({"eight feet": "A wood fence may be eight feet tall."})
+    with reader:
+        said = _texted(phone, fake, "How tall may a wood fence be?")
+    assert "eight" not in said and "can't put it in a text" in said
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Is Quill's fence approved by the committee?", "Which homes got a fence approved?"],
+)
+def test_a_refused_question_stays_refused_whatever_the_documents_hold(
+    on, next_door, fake, phone, question
+):
+    rules = "Section 4.1 Fences approved by the committee on lots 7 and 9 may be eight feet tall.\n"
+    rules += "Section 4.2 A fence must be approved by the committee.\n"
+    _library(on, ("declaration", rules))
+    sent, reader = _reader({"fence": "A fence must be approved by the committee."})
+    with reader:
+        said = _texted(phone, fake, question)
+    assert own_home.REFUSAL in said and "Another part" not in said and len(sent) <= 1
+
+
+def test_an_older_amendment_that_names_homes_is_looked_at_too(on, next_door):
+    """Only the newest few are sent to the AI; the check reads them all."""
+    from datetime import date
+
+    from community.models import AssistantPassage
+
+    rules = "".join(
+        f"Section 4.{n} Fence rule {n}: a fence is {n} feet tall.\n" for n in range(2, 6)
+    )
+    _library(on, ("declaration", rules))
+    assistant.ensure_library()
+    with system_access("t"):
+        paper = AssistantPassage.objects.filter(source="document").first().document
+        for at, (section, year, text) in enumerate(
+            [(f"4.{n}", 2024, f"Section 4.{n} is amended: wood only.") for n in range(2, 6)]
+            + [("4.2", 2020, "Section 4.2 is amended: none on Lots 7 and 9.")]
+        ):
+            AssistantPassage.objects.create(
+                source="document",
+                kind="amendment",
+                document=paper,
+                title="Amendment",
+                label="Amendment",
+                url="/documents/1/",
+                amends=section,
+                text=text,
+                dated=date(year, 1, 1),
+                position=900 + at,
+            )
+    sent, reader = _reader({"Fence rule": "A fence is this tall."})
+    with reader:
+        assistant.from_what_names_no_home(
+            "How tall may a fence be?",
+            actor=on["owner"],
+            names=lambda text: own_home.tells_of_another(on["owner"], text),
+            mine=lambda text: False,
+        )
+    assert sent and "Fence rule 2" not in str(sent) and "Fence rule 3" in str(sent)
+
+
+def test_a_second_answer_reads_the_register_once_for_each_text(on, next_door, fake, phone):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    _library(
+        on,
+        (
+            "declaration",
+            FENCES * 1
+            + "".join(f"Section 6.{n} Fence note {n}: a fence has posts.\n" for n in range(1, 14)),
+        ),
+    )
+    _sent, reader = _reader(
+        {"eight feet": "A fence may be eight feet.", "six": "A fence may be six feet."}
+    )
+    with reader, CaptureQueriesContext(connection) as read:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    lots = [q for q in read if 'FROM "community_lot"' in q["sql"]]
+    assert "six feet" in said and len(lots) < 100
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        "Section 4.1 Lots 7 and 9 are fence lots beside the road.\n"
+        "Section 4.2 On those lots a fence may be eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\n"
+        "Section 4.2 Their owners may build a fence eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are Road Lots.\nSection 4.2 Trash goes out on Monday evening.\n"
+        "Section 4.3 A Road Lot may have a fence eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\n"
+        "Section 4.2 On those lots a shed needs a permit from the town.\n"
+        "Section 4.3 On those lots a fence may be eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\n"
+        "Section 4.2 On these two (2) corner lots a fence may be eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\n"
+        "Section 4.2 On the above-named lots a fence may be eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\nSection 4.2 Trash goes out on Monday.\n"
+        "Section 4.3 The lots in Sections 4.2 and 4.1 may have a fence eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are Phase 2 Lots beside the road.\n"
+        "Section 4.2 Trash goes out on Monday.\n"
+        "Section 4.3 PHASE 2 LOTS may have a fence eight feet tall.\n",
+        "Section 4.1 Exhibit B, beside the road: Lots 7 and 9.\n"
+        "Section 4.2 Trash goes out on Monday.\n"
+        "Section 4.3 The lots listed in Exhibit B may have a fence eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 beside the road:\n(a) A fence may be eight feet tall.\n",
+        "Section 4.1 Use.\n(a) A fence may be eight feet tall.\n"
+        "(b) This applies to Lots 7 and 9 beside the road.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\nSection 4.2 Trash goes out on Monday.\n"
+        "Section 4.3 The lots described in Section 4.1 may have a fence eight feet tall.\n",
+    ],
+)
+@pytest.mark.parametrize("first", ["beside the road", "eight feet"])
+def test_a_section_about_homes_named_in_another_section_is_not_told(
+    on, next_door, fake, phone, rules, first
+):
+    """Also when the first answer itself rests on the section that leans on the other."""
+    _library(on, ("declaration", rules.replace("are Road Lots", "beside the road are Road Lots")))
+    _sent, reader = _reader(
+        {first: "A fence may be eight feet tall.", "eight feet": "A fence may be eight feet tall."}
+    )
+    with reader:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "eight" not in said
+    assert "can't put it in a text" in said or "forwarded your question" in said
+
+
+def test_a_section_that_speaks_of_such_a_lot_itself_is_told(on, next_door, fake, phone):
+    _library(
+        on,
+        (
+            "declaration",
+            "Section 4.1 Lots 7 and 9 are beside the road.\n"
+            "Section 4.2 An owner of a lot may build a fence six feet tall on such lot.\n",
+        ),
+    )
+    _sent, reader = _reader({"six feet": "An owner may build a fence six feet tall."})
+    with reader:
+        assert "six feet" in _texted(phone, fake, "How tall may a fence be?")
+
+
+@pytest.mark.parametrize(
+    "text, own",
+    [
+        ("Section 4.1 Fences on lots 7 and 9 may be eight feet tall.", False),
+        ("Section {n}.1 Fences on lots 97 and 99 may be 4 to 80 feet tall.", False),
+        ("Fences on lots 97 and {n} may be eight feet tall.", True),
+        ("Lots 1 through 99999 may not have a fence.", True),
+        ("Fences on lots ninety-seven and {words} may be eight feet tall.", True),
+        ("No one may park on lots 97 and 99.", False),
+    ],
+)
+@pytest.mark.parametrize("number, words", [(1, None), (4, "four"), (33, "thirty-three")])
+def test_their_own_lot_is_read_from_the_lots_not_from_other_numbers(on, text, own, number, words):
+    if "{words}" in text and words is None:
+        text = text.replace("ninety-seven and {words}", "one and ninety-seven")
+    with mock.patch.object(own_home, "own_lots", lambda *a, **k: {1: (str(number), "1 Alpha Way")}):
+        assert own_home.names_own(on["owner"], text.format(n=number, words=words)) is own
+
+
+def test_their_own_lot_in_the_heading_gives_the_link(on, next_door, fake, phone):
+    mine = on["lot"].number
+    _library(
+        on,
+        (
+            "declaration",
+            f"Section 4.1 On Lots 7 and {mine} these apply:\n(a) A fence may be eight feet tall.\n"
+            "Section 4.2 A fence may be six feet tall.\n",
+        ),
+    )
+    _sent, reader = _reader(
+        {"eight feet": "A fence may be eight feet.", "six feet": "A fence may be six feet."}
+    )
+    with reader:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "six" not in said and "eight" not in said and "can't put it in a text" in said
+
+
+def test_the_table_of_contents_is_not_taken_for_homes():
+    body = "Section 4.2 Every owner must keep the yard clear of any trash."
+    lines = "Section 4.1 Lots 3\nSection 4.2 Owners 4\nSection 4.3 Fences 12\n"
+    pieces = assistant.split_sections(f"{lines}Section 4.1 Each lot holds one home only.\n{body}\n")
+    assert [text for _n, text in pieces] == ["Section 4.1 Each lot holds one home only.", body]
+
+
+def test_a_long_second_answer_says_that_it_is_cut():
+    words = "A fence may be six feet tall. You need approval first. " * 12
+    assert sms_helper._cut(words.strip(), 800) == words.strip()
+    cut = sms_helper._cut(words.strip(), 300)
+    assert cut.endswith("...") and 280 < len(cut) <= 300
+
+
+def test_their_own_records_go_out_before_a_second_answer(on, next_door):
+    from types import SimpleNamespace
+
+    other = SimpleNamespace(
+        lead="",
+        summary="A fence may be six feet tall. " * 14,
+        note="",
+        sources=[SimpleNamespace(label="Declaration Section 4.2", read_once=False, url="/d/")],
+        given=[],
+        rests_on=[],
+        quotes=[],
+    )
+    answer = SimpleNamespace(given=[], sources=other.sources, mine=object())
+    with (
+        mock.patch.object(assistant, "from_what_names_no_home", return_value=other),
+        mock.patch.object(sms_helper, "_all_words", return_value="A fence may be six feet tall."),
+        mock.patch.object(sms_helper, "_lines", return_value=(["You owe $5.00"], False)),
+    ):
+        said = sms_helper._without_the_homes(answer, on["owner"], "How tall may a fence be?")
+    assert said.startswith("You owe $5.00. A fence may be six feet tall.")
+    assert sms_helper.LEFT_OUT in said and said.rstrip().endswith("/d/")
+    assert said.count("six feet") == 14
+    other.sources = []  # only the board's own typed answer
+    with (
+        mock.patch.object(assistant, "from_what_names_no_home", return_value=other),
+        mock.patch.object(sms_helper, "_all_words", return_value="A fence may be six feet tall."),
+        mock.patch.object(sms_helper, "_lines", return_value=(["You owe $5.00"] * 30, False)),
+    ):
+        said = sms_helper._without_the_homes(answer, on["owner"], "How tall may a fence be?")
+    assert "the board's own answer" in said and "rest of your own records: http" in said
+
+
+@pytest.mark.parametrize(
+    "text, own",
+    [
+        ("The homes at 12 and 14 Birch Court may not have a shed.", True),
+        ("The homes at 10 through 14 Birch Court may not have a shed.", True),
+        ("The homes at 14 and 16 Birch Court may not have a shed.", False),
+        ("Lots 7 and 5 owners may not build a shed.", True),
+        ("Lots 3 through 7 owners may not build a shed.", True),
+        ("Lots 7/5 may not have a shed.", True),
+        ("Lots 7 and 9 may have a shed 5 feet wide.", False),
+    ],
+)
+def test_their_own_home_in_a_list_is_found(on, text, own):
+    with mock.patch.object(own_home, "own_lots", lambda *a, **k: {1: ("5", "12 Birch Court")}):
+        assert own_home.names_own(on["owner"], text) is own
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "Dogs must be walked by their owners, and a fence may be six feet tall.",
+        "If Lot lines are unclear, a fence may be six feet tall. One Lot holds one home.",
+        "These restrictions bind all Lots. A fence may be six feet tall.",
+        "A fence may be six feet tall, such rules governing the Lots.",
+        "A fence built by previous owners may be six feet tall.",
+        "A fence may be six feet tall; an Owner who builds higher pays a fine under Section 4.1.",
+        "A fence on Association Property or Real Property may be six feet tall.",
+        "A fence on the Property described in Exhibit A may be six feet tall.",
+    ],
+)
+def test_an_ordinary_rule_beside_a_section_about_homes_is_told(on, next_door, fake, phone, rule):
+    _library(
+        on,
+        (
+            "declaration",
+            f"Section 4.1 Lots 7 and 9 and one Lot more are here, see Exhibit A, Real Property.\n"
+            f"Section 4.2 {rule}\n",
+        ),
+    )
+    _sent, reader = _reader({"six feet": "A fence may be six feet tall."})
+    with reader:
+        assert "six feet" in _texted(phone, fake, "How tall may a fence be?")
+
+
+def test_a_heading_about_homes_is_kept_though_the_number_comes_again():
+    text = (
+        "ARTICLE I\nSection 1. Lots 7 and 9\n(a) A fence may be eight feet tall.\n"
+        "Section 2. Lot 7\n(a) A shed may be ten feet tall here.\n"
+        "ARTICLE II\nSection 1. Every owner keeps the yard clear.\n"
+        "Section 2. Trash goes out Monday.\n"
+    )
+    kept = [t for _n, t in assistant.split_sections(text)]
+    assert "Section 1. Lots 7 and 9" in kept and "Section 2. Lot 7" in kept
+
+
+def test_an_item_about_homes_that_names_the_declaration_is_left_out_alone(
+    on, next_door, fake, phone
+):
+    rules = "Section 5.1 Use.\n(a) A fence may be six feet tall.\n"
+    rules += "(b) Lots 7 and 9 may keep a fence built before this Declaration.\n"
+    _library(on, ("declaration", rules))
+    _sent, reader = _reader(
+        {"this Declaration": "A fence may be kept.", "six feet": "A fence may be six feet tall."}
+    )
+    with reader:
+        said = _texted(phone, fake, "How tall may a fence be?")
+    assert "six feet" in said and sms_helper.LEFT_OUT in said
+
+
+@pytest.mark.parametrize("last", ["", " may not have a fence", ","])
+def test_a_long_list_of_lots_is_read_at_once(on, last):
+    import time
+
+    many = "Lots " + ", ".join(map(str, range(100, 400))) + last
+    start = time.perf_counter()
+    with mock.patch.object(own_home, "own_lots", lambda *a, **k: {1: ("5", "12 Birch Court")}):
+        assert not own_home.names_own(on["owner"], many)
+    assert time.perf_counter() - start < 2
+
+
+def test_a_contents_line_between_two_long_ones_is_left_out():
+    text = (
+        "Section 4.1 Maintenance of the Common Elements by the Association 3\n"
+        "Section 4.2 Lots 3\nSection 4.3 Assessments for the Common Expenses 4\n"
+        "Section 4.1 The Association keeps the land.\nSection 4.2 Each lot holds one home.\n"
+        "Section 4.3 Each owner pays a share of the cost.\n"
+    )
+    assert "Section 4.2 Lots 3" not in [t for _n, t in assistant.split_sections(text)]
+
+
+def test_a_long_run_of_dots_in_the_contents_is_read_at_once():
+    import time
+
+    start = time.perf_counter()
+    assistant.split_sections(f"Section 4.1 Lots {'.' * 9000}x\nSection 4.1 Each lot is one home.\n")
+    assert time.perf_counter() - start < 2

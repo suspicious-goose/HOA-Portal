@@ -35,6 +35,10 @@
   since: "0.245.0"
   docs: docs/claude/assistant.md
   match: ["^unit:comms/tests/test_own_home\\.py::"]
+- feature: "Plain answers by text: a part of the documents that names another home is left out and the rest is answered with a link to that part; a section goes with its amendments; with nothing left the reply names the document and offers the link (D-SMS-PLAIN, owner 2027-01-02)"
+  since: "0.246.0"
+  docs: docs/claude/assistant.md
+  match: ["^unit:comms/tests/test_own_home\\.py::test_(the_part_about|with_nothing_else|an_amendment_that|the_second_answer|their_own_records_still|one_item_about|no_guide_help)"]
 - feature: "Is texting the helper ready, what is missing and what became of the last ten texts and why, for the board and sysadmins without who or what; on any test system the Test phone of the Testers page gets texts and the helper's answers, a sysadmin changes a tester's phone, and Add as tester brings along the cell phone on the person's record (D-SMS-HELPER, D163, owner 2027-01-02)"
   since: "0.245.0"
   docs: docs/claude/assistant.md

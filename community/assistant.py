@@ -41,6 +41,7 @@ a link to the next step, or "Ask the board". The owner's rules:
 from __future__ import annotations
 
 import datetime
+import functools
 import hashlib
 import logging
 import re
@@ -862,10 +863,22 @@ def _without_articles(text: str) -> tuple[str, list[tuple[int, str]]]:
     return "".join(out), marks
 
 
+# "Lots 7 and 9", "Lot seven".
+_HOMES_LISTED = re.compile(
+    rf"\b(?:lots?|homes?|houses?|units?|parcels?|owners?)\b[\s:#(]*(?:\d|{NUMBER_WORD}\b)", re.I
+)
+
+
 def _worth_keeping(number: str, text: str) -> bool:
     """A short piece is a leftover, unless it says which homes an Article is about; a heading
     alone is kept only for that."""
     if not number.startswith(HEADINGS):
+        # "(a) On Lots 7 and 9:" stands over the items below it, however short.
+        words = re.sub(
+            r"^\s*(?:\(\w+\)|(?:section|sec\.|\u00a7)?\s*\d+(?:\.\d+)*\.?)", "", text, flags=re.I
+        )
+        if _HOMES_LISTED.search(words) or text.rstrip().endswith(":"):
+            return True
         return len(re.sub(r"\W", "", text)) >= 20
     heading = ARTICLE.match(text)
     body = text[heading.end() :].strip() if heading else text
@@ -903,7 +916,34 @@ def split_sections(text: str) -> list[tuple[str, str]]:
             stop = items[j + 1].start() if j + 1 < len(items) else len(body)
             piece = body[m.start() : stop].strip()
             pieces.extend((f"{number}({m.group(1)})", chunk) for chunk in _cut(piece))
-    return [(n, t) for n, t in pieces if _worth_keeping(n, t)]
+    last = {n: at for at, (n, _t) in enumerate(pieces)}
+    # Contents lines stand together: "Section 1. Lot 7" over its own items is a heading.
+    lines = [False, *(_ends_in_a_page(t) for _n, t in pieces), False]
+    contents = {
+        at
+        for at, (n, t) in enumerate(pieces)
+        if at < last[n] and _like_a_contents_line(n, t) and (lines[at] or lines[at + 2])
+    }
+    return [
+        (n, t) for at, (n, t) in enumerate(pieces) if _worth_keeping(n, t) and at not in contents
+    ]
+
+
+def _ends_in_a_page(text: str) -> bool:
+    """A line of the table of contents, however long: "Maintenance of the Common Elements 14"."""
+    return len(text) < 120 and bool(re.fullmatch(r"[^\n]*[^\s\d.,][\s.]+\d{1,3}\s*", text))
+
+
+def _like_a_contents_line(number: str, text: str) -> bool:
+    """ "Section 4.1 Lots 3": a few words and one number, the page."""
+    return (
+        bool(number)
+        and len(text) < 120
+        and "(" not in number
+        and not number.startswith(HEADINGS)
+        and len(re.sub(r"\W", "", text)) < 20
+        and bool(re.fullmatch(r"\D*[\d.]+\D+\d+\s*", text))
+    )
 
 
 def _cut(text: str) -> list[str]:
@@ -1060,8 +1100,9 @@ def _amendments_of(passage, sent: list) -> list:
 # Bump when split_sections cuts documents differently, so every library is
 # rebuilt once (2: Article headings end a piece, 2026-12-18).
 # 3: passages kept word for word (D-ASSISTANT-CONTEXT); 4: sections 8.10 and up (D-ASSISTANT-COMMON)
-# 5: PART and CHAPTER headings (D-ACORN-APPROVAL); 6: a heading with a number (D-SMS-HELPER)
-SPLIT_VERSION = 6
+# 5: PART and CHAPTER headings (D-ACORN-APPROVAL); 6: a heading with a number (D-SMS-HELPER);
+# 7: a short line with a number (D-SMS-PLAIN)
+SPLIT_VERSION = 7
 
 
 def amended_passages(register=None) -> list[dict]:
@@ -2214,9 +2255,138 @@ def supported(summary: str, passages: list, question: str = "") -> bool:
     return hits * 100 >= len(words) * 60
 
 
-def _whole_sections(passages: list) -> list[str]:
+# A lettered item that may say something about the others: "(c) The above applies to Lots 7 and 9".
+_OF_THE_OTHERS = re.compile(
+    r"\b(?:above|below|foregoing|preceding|following|these|those|such|same|only|section|subsections?|"
+    r"items?|paragraphs?|clauses?|restrictions?|provisions?|rules?|requirements?|otherwise|"
+    r"this(?!\s+(?:declaration|association|community|document|plan)\b)|it|its|they|them|that\s+(?:applies|is|does|goes)|"
+    r"except\w*|notwithstanding)\b|(?<=.)\(\s*[a-z]{1,2}\s*\)",
+    re.I | re.S,
+)
+
+
+def _stands_alone(p, names, mine) -> bool:
+    """Whether a lettered item about another home can be left out while the items before it are
+    told (D-SMS-PLAIN): a whole sentence that says nothing of them, nor of the person's own home,
+    with nothing after it that could lean on it ("their owners may...")."""
+    from community.models import AssistantPassage
+
+    def one(row) -> bool:
+        text = row.text.strip()
+        return (
+            "(" in row.section
+            and text.endswith(".")
+            and names(text)
+            and not mine(text)
+            and not _OF_THE_OTHERS.search(text)
+        )
+
+    if p.kind == "amendment" or "(" not in (p.section or "") or not one(p):
+        return False
+    base = _base(p.section)
+    after = AssistantPassage.objects.filter(
+        source=p.source, document_id=p.document_id, position__gt=p.position
+    ).filter(section__startswith=base)
+    return all(one(row) for row in after if _base(row.section) == base)
+
+
+_KIND_OF_HOME = r"(?:lots?|homes?|houses?|units?|parcels?|propert(?:y|ies)|owners?)"
+# What may stand between "these" and "lots"; not "these covenants benefit all lots".
+_A_WORD = (
+    rf"(?:(?:{NUMBER_WORD}|\d+|\(\d+\)|corner|end|interior|certain|particular|specific|named|"
+    r"listed|described|referenced|identified|affected|burdened|benefited|exempt)\s+)"
+)
+# "On those lots", "these two (2) corner lots", "Their owners": homes named before this section.
+_LEANS_BACK = re.compile(
+    rf"\b(?:those|these|said|such|same|aforesaid|aforementioned|foregoing|preceding|"
+    rf"above(?:-[a-z]{{1,15}})?)\s+{_A_WORD}{{0,3}}"
+    rf"(?:lots|homes|houses|units|parcels|properties|owners)\b|"
+    rf"\b{_KIND_OF_HOME}\s+(?:(?:named|listed|described|identified|mentioned|referred\s+to)\s+)?"
+    r"(?:above|(?:in|under|by)\s+the\s+(?:above|preceding|previous|foregoing)\s+\w+)\b|"
+    r"(?-i:\bTheir)\s+owners\b",
+    re.I,
+)
+# "such lot" is most often the one this very section speaks of.
+_SUCH_A_HOME = re.compile(rf"\b(?:such|said|that)\s+{_KIND_OF_HOME}\b", re.I)
+# "The lots described in Section 4.1", not "an owner pays a fine under Section 3.1".
+_LOTS_IN = (
+    r"\b(?:lots?|homes?|houses?|units?|parcels?|properties)\s+"
+    r"(?:(?:that\s+are|which\s+are)\s+)?"
+    r"(?:(?:named|listed|described|identified|mentioned|specified|set\s+(?:out|forth)|"
+    r"referred\s+to|shown)\s+)?(?:in|by|under|on)\s+"
+)
+_HOMES_OF_SECTION = re.compile(
+    rf"{_LOTS_IN}(?:sections?|sec\.|\u00a7+)"
+    r"\s*(\d+(?:\.\d+)*(?:(?:\s*,)?\s*(?:and|or|through|to)?\s*\d+(?:\.\d+)*){0,20})",
+    re.I,
+)
+_HOMES_OF_EXHIBIT = re.compile(
+    rf"{_LOTS_IN}((?:exhibit|schedule|appendix|attachment)\s+[a-z0-9]{{1,3}})\b", re.I
+)
+# "A Road Lot may have...": a name the document gives to certain homes somewhere else.
+_NAMED_KIND = re.compile(
+    r"\b([A-Z][A-Za-z-]{1,30})(\s+\d{1,3})?\s+(?i:(Lot|Home|Unit|Parcel|Properties)s?)\b"
+)
+
+
+def _gives_the_name(text: str, name: str) -> bool:
+    """Whether ``text`` says which homes ``name`` stands for: "Lots 7 and 9 are Road Lots"."""
+    name = re.escape(name)
+    return bool(
+        re.search(
+            rf"\b(?:are|is|be|as|called|the)\s+(?:an?\s+|the\s+)?[\"'\u201c(]*{name}|"
+            rf"{name}s?[\"'\u201d)]*\s+(?:are|is|means?|includes?)\b|[\"\u201c]{name}",
+            text,
+            re.I,
+        )
+    )
+
+
+_NO_NAME = (
+    "the a an each every any all no such said on of for in your section sections article if "
+    "one two three when where unless while this that these those per to by from with at or "
+    "and both either neither some other another his her their its our my is are as until "
+    "after before upon within common residential single individual private adjoining adjacent "
+    "neighboring vacant owner owners own lot lots "
+)
+
+
+def _leans_on(text: str, p, rows) -> list:
+    """The passages that say which homes ``text`` is about, when it doesn't say so itself: "On
+    those lots" means the section before it, or the one before that (D-SMS-PLAIN)."""
+    found = []
+    base, words, at = _base(p.section or ""), text, p.position
+    for _step in range(4):
+        such = _SUCH_A_HOME.search(words)
+        alone = such and not re.search(rf"\b{_KIND_OF_HOME}\b", words[: such.start()], re.I)
+        if not (alone or _LEANS_BACK.search(words)):
+            break
+        before = list(rows.filter(position__lt=at).order_by("-position")[:60])
+        last = next((r for r in before if _base(r.section or "") != base), None)
+        if last is None:
+            break
+        base = _base(last.section or "")
+        said = [r for r in before if _base(r.section or "") == base]
+        found += said
+        words, at = "\n".join(r.text for r in said), min(r.position for r in said)
+    for numbers in _HOMES_OF_SECTION.findall(text):
+        for number in re.findall(r"\d+(?:\.\d+)*", numbers):
+            said = rows.filter(section__startswith=number)
+            found += [r for r in said if _base(r.section) == number]
+    for exhibit in set(_HOMES_OF_EXHIBIT.findall(text)):
+        found += rows.filter(text__icontains=exhibit)[:20]
+    for first, number, kind in set(_NAMED_KIND.findall(text)):
+        name = f"{first}{number} {kind}"
+        if first.lower() not in _NO_NAME.split():
+            said = rows.filter(text__icontains=name)[:20]
+            found += [r for r in said if _gives_the_name(r.text, name)]
+    return found
+
+
+def _whole_sections(passages: list, *, without=None) -> list[str]:
     """The passages with their titles and the rest of their sections: "Lots 7 and 9 are subject
-    to the following" stands above the lettered item that was cited (D-SMS-HELPER)."""
+    to the following" stands above the lettered item that was cited (D-SMS-HELPER). ``without``
+    tells which of the other items of a section are left out of that."""
     from community.models import AssistantPassage
 
     texts = []
@@ -2235,6 +2405,10 @@ def _whole_sections(passages: list) -> list[str]:
             near += rows.filter(named, position__lt=p.position).order_by("-position")[:1]
         else:
             near = list(rows.filter(position__range=(p.position - 2, p.position + 1)))
+        if without is not None:
+            near = [r for r in near if r.section == p.section or not without(r)]
+        words = "\n".join([p.text, *(r.text for r in near)])
+        texts += [r.text for r in _leans_on(words, p, rows)]
         # In one piece: a table's heading may end one passage and its rows start the next.
         near = {r.pk: r for r in near}.values()
         texts.append("\n".join(r.text for r in sorted(near, key=lambda r: r.position)))
@@ -2506,6 +2680,97 @@ def _from_manuals(
         next_step=_next_step(str(result.get("next_step") or ""), actor, request),
     )
     return found, cited
+
+
+def from_what_names_no_home(question: str, *, actor, names, mine) -> Answer | None:
+    """A texted question answered again, when its first answer rests on words about another home
+    (D-SMS-PLAIN): from the passages that name none, or None. ``names`` tells whether a text names
+    another home, ``mine`` whether it names the person's own: then the part left out may hold
+    another rule for them, and there is no answer without it. A section goes with its amendments:
+    when one of them names a home, none of them is used, so a change is never left out unseen; only
+    a lettered item that stands alone goes by itself. Not counted as a question of its own."""
+    from community.models import AssistantPassage
+    from core import ai
+
+    clean = scrub(" ".join(without_contacts(question).split()))
+    if _guidance_for(clean):
+        return None  # the board's own words for this question stood in the first answer
+
+    def family(p) -> str:
+        return _base((p.amends if p.kind == "amendment" else p.section) or "")
+
+    names, mine = functools.cache(names), functools.cache(mine)  # each reads the register
+    known: dict = {}
+
+    def alone(p) -> bool:
+        if ("alone", p.pk) not in known:
+            known["alone", p.pk] = _stands_alone(p, names, mine)
+        return known["alone", p.pk]
+
+    def fits(p) -> bool:
+        if p.pk not in known:
+            known[p.pk] = not any(names(text) for text in _whole_sections([p], without=alone))
+        return known[p.pk]
+
+    found = find(clean, 2 * MAX_PASSAGES, scope=allowed(actor, None, by_text=True))
+    passages = with_amendments([p for p in found if fits(p)][:MAX_PASSAGES])
+    changes = AssistantPassage.objects.filter(source="document", kind="amendment").exclude(
+        amends=""
+    )
+    families = {family(p) for p in passages} - {""}
+    every = [p for p in changes if family(p) in families]  # also the ones not sent
+    missing = [p for p in [*found, *passages, *every] if not fits(p)]
+    if any(mine(text) for p in missing for text in _whole_sections([p])):
+        return None
+    missing = [p for p in missing if family(p)]
+    items = {p.section for p in missing if p.kind != "amendment" and alone(p)}
+    out = {family(p) for p in missing if p.kind == "amendment" or not alone(p)}
+    passages = [
+        p for p in passages if fits(p) and family(p) not in out and (p.amends or "") not in items
+    ]
+    if not passages:
+        return None
+    register = _register_words()
+    sent = [
+        {
+            "id": f"P{i + 1}",
+            "label": scrub(p.label, register),
+            "text": scrub_passage(p.text, register),
+        }
+        for i, p in enumerate(passages)
+    ]
+    try:
+        result = ai.answer_question(
+            scrub_unknown_names(clean), sent, pages_for(actor, None), thinking=thinking()
+        )
+    except ai.AIError:
+        return None
+    by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
+    ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
+    cited = list(dict.fromkeys(by_id[i] for i in ids if i in by_id))[:3]
+    for p in list(cited):
+        newest = _amendments_of(p, passages)
+        if newest and newest[0] not in cited:
+            cited.append(newest[0])
+    summary = _sentences(str(result.get("summary") or ""))
+    if (
+        result.get("found") is not True
+        or not cited
+        or not summary
+        or REMOVED in summary
+        or _states_own_standing(summary)
+        or not supported(summary, cited, clean)
+    ):
+        return None
+    summary = without_yes_or_no(summary)
+    return Answer(
+        "answered",
+        summary=american(summary),
+        quotes=[_quote(p) for p in cited],
+        note=_silent_note(question, cited),
+        lead=_not_my_call(question, summary, SimpleNamespace(user=actor)),
+        rests_on=_whole_sections(cited, without=alone),
+    )
 
 
 def ask(
