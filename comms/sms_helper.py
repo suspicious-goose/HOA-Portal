@@ -452,7 +452,8 @@ def _own_records(mine) -> str:
     said, more = _lines(mine)
     kept: list[str] = []
     for line in said:
-        line = plain(line).strip().rstrip(".")
+        line, hidden = _without_phones(plain(line).strip().rstrip("."))
+        more = more or hidden
         if len("; ".join([*kept, line])) > ROOM:
             more = True
             break
@@ -475,28 +476,31 @@ def _without_the_homes(answer, user, question: str) -> str:
     def names(text: str) -> bool:
         return own_home.tells_of_another(user, text)
 
-    url = next((quote.url for quote in [*answer.given, *answer.sources]), "")
-    where = link(url or reverse("home"))
+    quotes = [*answer.given, *answer.sources]
+    about = quotes[0] if quotes else None
     try:
         with own_home.one_reading():
+            # The link opens what is left out, which need not be the first source.
+            about = assistant.source_that_names(quotes, names) or about
             other = assistant.from_what_names_no_home(
                 question, actor=user, names=names, mine=lambda text: own_home.names_own(user, text)
             )
     except Exception as exc:  # the link below is an answer too
         logger.exception("sms_helper.second_answer_failed", extra={"exc_type": type(exc).__name__})
         other = None
+    where = link((about.url if about else "") or reverse("home"))
     records = _own_records(answer.mine)  # each line checked already
     if other is not None and not any(map(names, [_all_words(other), *other.rests_on])):
-        words = plain(f"{other.lead} {other.summary} {other.note}".strip())
+        words, _ = _without_phones(plain(f"{other.lead} {other.summary} {other.note}".strip()))
         label = plain(other.sources[0].label) if other.sources else "the board's own answer"
         source = f" (Source: {label})"
         if any(quote.read_once for quote in other.sources):
             source += " Read from a scan: check the figures on the page itself."
         words = _cut(words, MAX_REPLY - len(source))
         return f"{records}{words}{source} {LEFT_OUT} {where}"
-    source = "The board's own answer" if answer.given else ""
-    if not source and answer.sources:
-        label = plain(answer.sources[0].label)
+    source = "The board's own answer" if about in answer.given else ""
+    if not source and about:
+        label = plain(about.label)
         if not own_home.tells_of_another(user, label, strict=True):
             source = label if label.lower().startswith(("the ", "your ")) else f"The {label}"
     source = source or "A page in the portal"

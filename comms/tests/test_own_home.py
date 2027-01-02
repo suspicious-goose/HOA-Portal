@@ -1319,6 +1319,23 @@ def test_a_second_answer_reads_the_register_once_for_each_text(on, next_door, fa
         "Section 4.1 Exhibit B, beside the road: Lots 7 and 9.\n"
         "Section 4.2 Trash goes out on Monday.\n"
         "Section 4.3 The lots listed in Exhibit B may have a fence eight feet tall.\n",
+        "Section 4.1 Trash goes out on Monday.\nSection 4.2 Lots 7 and 9 are beside the road.\n"
+        "Section 4.3 Trash cans have lids.\n"
+        "Section 4.4 The lots described in Sections 4.1 through 4.3 may have a fence eight feet "
+        "tall.\n",
+        "Section 4.1 Trash goes out on Monday.\nSection 4.2 Lots 7 and 9 are beside the road.\n"
+        "Section 4.3 Trash cans have lids.\n"
+        "Section 4.4 The lots described in Section 4.1(a)-Section 4.3 may have a fence eight feet "
+        "tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\n"
+        "Section 4.2 The lots described in Section 4.1 pay for the road.\n"
+        "Section 4.3 The lots described in Section 4.2 may have a fence eight feet tall.\n",
+        "Section 4.1 Lots 7 and 9 are beside the road.\nSection 4.2 Trash goes out on Monday.\n"
+        "Section 4.3 The lots described in Section 4.1 pay for the road.\n"
+        "Section 4.4 On those lots a fence may be eight feet tall.\n",
+        "Section 4.1 The lots described in Section 4.2 may have a fence eight feet tall.\n"
+        "Section 4.2 The lots described in Sections 4.1 and 4.3 are beside the road.\n"
+        "Section 4.3 Lots 7 and 9 lie there.\n",
         "Section 4.1 Lots 7 and 9 beside the road:\n(a) A fence may be eight feet tall.\n",
         "Section 4.1 Use.\n(a) A fence may be eight feet tall.\n"
         "(b) This applies to Lots 7 and 9 beside the road.\n",
@@ -1413,7 +1430,9 @@ def test_their_own_records_go_out_before_a_second_answer(on, next_door):
         lead="",
         summary="A fence may be six feet tall. " * 14,
         note="",
-        sources=[SimpleNamespace(label="Declaration Section 4.2", read_once=False, url="/d/")],
+        sources=[
+            SimpleNamespace(label="Declaration Section 4.2", text="x", read_once=False, url="/d/")
+        ],
         given=[],
         rests_on=[],
         quotes=[],
@@ -1534,3 +1553,126 @@ def test_a_long_run_of_dots_in_the_contents_is_read_at_once():
     start = time.perf_counter()
     assistant.split_sections(f"Section 4.1 Lots {'.' * 9000}x\nSection 4.1 Each lot is one home.\n")
     assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "text, number, own",
+    [
+        ("Lots seven and one may not have a fence.", "1", True),
+        ("Lots seven, one and nine may not have a fence.", "1", True),
+        ("Lots seven and nine may not have a fence. No one may park there.", "1", False),
+        ("Lots seven and nine may have one fence.", "1", False),
+        ("Lots seven and one hundred twelve may not have a fence.", "112", True),
+        ("Lots seven and one hundred and twelve may not have a fence.", "112", True),
+        ("Lots one hundred through one hundred twenty-five may not have a fence.", "112", True),
+        ("Lots two thousand one hundred and four may not have a fence.", "2104", True),
+        ("Lots seven and one hundred twelve may not have a fence.", "113", False),
+    ],
+)
+def test_their_own_lot_written_in_words_is_found(on, text, number, own):
+    with mock.patch.object(own_home, "own_lots", lambda *a, **k: {1: (number, "1 Alpha Way")}):
+        assert own_home.names_own(on["owner"], text) is own
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "Lots [removed] may not have a fence.",
+        "On those lots a fence may be ten feet tall.",
+        "The lots in Section 4.1 may not have a fence.",
+    ],
+)
+def test_an_amendment_whose_homes_cannot_be_told_gives_the_link(on, next_door, change):
+    """The owners' recorded amendments are kept without their lot numbers and without a document:
+    their own home may be the one the amendment means."""
+    from community.models import AssistantPassage
+
+    _library(
+        on,
+        (
+            "declaration",
+            "Section 4.1 Trash goes out on Monday.\nSection 4.2 A fence needs a gate.\n"
+            "Section 4.3 A fence may be six feet tall.\n",
+        ),
+    )
+    assistant.ensure_library()
+    sent, reader = _reader({"six feet": "A fence may be six feet tall."})
+
+    def asked():
+        return assistant.from_what_names_no_home(
+            "How tall may a fence be?",
+            actor=on["owner"],
+            names=lambda text: own_home.tells_of_another(on["owner"], text),
+            mine=lambda text: own_home.names_own(on["owner"], text),
+        )
+
+    with reader:
+        assert asked() is not None
+        with system_access("t"):
+            AssistantPassage.objects.create(
+                source="document",
+                kind="amendment",
+                title="First Amendment",
+                label="First Amendment",
+                url="/documents/1/",
+                section="",
+                amends="4.2",
+                text=f"Section 4.2 {change}",
+                position=999,
+            )
+        sent.clear()
+        assert asked() is None and not sent
+
+
+def test_a_phone_number_in_their_own_records_or_the_answer_stays_out(on, next_door):
+    from types import SimpleNamespace
+
+    with mock.patch.object(sms_helper, "_lines", return_value=(["Call 610-555-0100: Open"], False)):
+        said = sms_helper._own_records(object())
+    assert "555" not in said and "Open" in said and "http" in said
+    other = SimpleNamespace(
+        lead="", summary="Call 610-555-0100.", note="", sources=[], given=[], rests_on=[]
+    )
+    with (
+        mock.patch.object(assistant, "from_what_names_no_home", return_value=other),
+        mock.patch.object(sms_helper, "_all_words", return_value="Call."),
+        mock.patch.object(sms_helper, "_own_records", return_value=""),
+    ):
+        answer = SimpleNamespace(given=[], sources=[], mine=None)
+        assert "555" not in sms_helper._without_the_homes(answer, on["owner"], "Who do I call?")
+
+
+def test_the_link_opens_the_source_that_names_homes(on, next_door, fake, phone):
+    """Not the first one the answer cites."""
+    _library(
+        on,
+        ("bylaws", "Section 2.1 A fence needs approval from the committee.\n"),
+        ("declaration", "Section 4.1 Lots 7 and 9:\n(a) A fence may be eight feet tall.\n"),
+    )
+    from community.models import AssistantPassage
+
+    assistant.ensure_library()
+    with system_access("t"):
+        plain = AssistantPassage.objects.get(text__startswith="Section 2.1")
+        homes = AssistantPassage.objects.get(text__contains="eight feet tall")
+    answer = assistant.Answer("answered", quotes=[assistant._quote(p) for p in (plain, homes)])
+    with mock.patch.object(assistant, "from_what_names_no_home", return_value=None):
+        said = sms_helper._without_the_homes(answer, on["owner"], "How tall may a fence be?")
+    assert homes.url in said and plain.url not in said and "4.1" in said
+
+
+def test_long_hostile_text_is_read_at_once():
+    import time
+
+    for words in (
+        "the lots in section 4" + " " * 20000 + "x",
+        "the lots in section 4" + ", and section" * 5000,
+        "lots " + "one hundred " * 3000,
+        "lots " + "one, " * 5000 + "x",
+        "lots" + " " * 20000 + "x",
+        "one hundred and " * 3000,
+    ):
+        began = time.monotonic()
+        own_home._in_figures(words)
+        assistant._HOMES_OF_SECTION.findall(assistant.re.sub(r"\s+", " ", words))
+        assert time.monotonic() - began < 5, words[:30]

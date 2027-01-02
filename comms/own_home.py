@@ -435,11 +435,26 @@ def _in_figures(text: str) -> str:
 
     def figure(found) -> str:
         words = found.group(0).lower()
-        if words == "one" and not re.search(r"\b(?:lots?|units?)\s+$", text[: found.start()], re.I):
-            return found.group(0)  # "no one", "one home"
+        if words == "one":
+            return found.group(0)  # "no one", "one home"; in a list of lots: below
         return str(sum(worth[w] for w in re.findall("|".join(sorted(worth, key=len)[::-1]), words)))
 
-    return re.sub(rf"\b{assistant.NUMBER_WORD}\b", figure, text, flags=re.I)
+    def large(found) -> str:
+        """ "one hundred and twelve" is 112, "two thousand one hundred" is 2100."""
+        total = last = 0
+        for w in re.findall(r"[a-z]+", found.group(0).lower()):
+            if w in ("hundred", "thousand"):
+                total, last = total + max(last, 1) * (100 if w == "hundred" else 1000), 0
+            elif w != "and":
+                last += worth.get(w, 0)
+        return str(total + last)
+
+    number = assistant.NUMBER_WORD
+    part = rf"(?:{number}|a)[\s-]+(?:hundred|thousand)\b"
+    rest = rf"[\s-]+(?:and\s+)?{number}\b(?![\s-]+(?:hundred|thousand)\b)"
+    text = re.sub(rf"\b{part}(?:[\s-]+{part})?(?:{rest})?", large, text, flags=re.I)
+    text = re.sub(rf"\b{number}\b", figure, text, flags=re.I)
+    return _ONES_IN_A_LIST.sub(lambda m: re.sub(r"\bone\b", "1", m.group(0), flags=re.I), text)
 
 
 _LOTS_OF = (
@@ -449,6 +464,12 @@ _LOTS_OF = (
 _A_LIST = (
     r"\d{1,5}(?:\s*(?:,(?:\s*(?:and|or)\b)?|and\b|or\b|&|/|-|\u2013|to\b|through\b|thru\b)"
     r"\s*#?\d{1,5}\b){0,60}"
+)
+# "Lots 7 and one", not "lots 7 and one of their sheds" or "one acre".
+_ONES_IN_A_LIST = re.compile(
+    r"\b(?:lots?|units?)\b[\s:#(]*(?:(?:numbered|numbers?|nos?\.?)[\s:#(]*)?"
+    + _A_LIST.replace(r"\d{1,5}", r"(?:\d{1,5}|one\b(?!\s+(?:of|or\s+more|acre|stor|other|half)))"),
+    re.I,
 )
 
 

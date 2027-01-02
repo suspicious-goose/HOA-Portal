@@ -2317,7 +2317,9 @@ _LOTS_IN = (
 )
 _HOMES_OF_SECTION = re.compile(
     rf"{_LOTS_IN}(?:sections?|sec\.|\u00a7+)"
-    r"\s*(\d+(?:\.\d+)*(?:(?:\s*,)?\s*(?:and|or|through|to)?\s*\d+(?:\.\d+)*){0,20})",
+    r"\s*(\d+(?:\.\d+)*(?:\s*\([a-z0-9]{1,4}\))*"
+    r"(?:(?:\s*,)?\s*(?:and\b|or\b|through\b|thru\b|to\b|-|\u2013)?\s*(?:sections?\b|sec\.|\u00a7+)?"
+    r"\s*\d+(?:\.\d+)*(?:\s*\([a-z0-9]{1,4}\))*){0,20})",
     re.I,
 )
 _HOMES_OF_EXHIBIT = re.compile(
@@ -2351,36 +2353,90 @@ _NO_NAME = (
 )
 
 
-def _leans_on(text: str, p, rows) -> list:
-    """The passages that say which homes ``text`` is about, when it doesn't say so itself: "On
-    those lots" means the section before it, or the one before that (D-SMS-PLAIN)."""
+def _of_sections(numbers: str, rows) -> list:
+    """The passages of "4.1 through 4.3 and 5": those between the two as well, and what stands
+    below a section ("4.2.1")."""
+
+    def key(number: str) -> tuple:
+        return tuple(int(n) for n in number.split("."))
+
+    numbers = re.sub(r"\([^)]*\)", "", numbers)
+    spans = [(key(n), key(n)) for n in re.findall(r"\d+(?:\.\d+)*", numbers)]
+    spans += [
+        (key(a), key(b))
+        for a, b in re.findall(
+            r"(\d+(?:\.\d+)*)\s*(?:through|thru|to|-|\u2013)\s*(?:sections?|sec\.|\u00a7+)?\s*"
+            r"(?=(\d+(?:\.\d+)*))",
+            numbers,
+            re.I,
+        )
+    ]
+    held = [
+        (pk, key(_base(section)))
+        for pk, section in rows.exclude(section="").values_list("pk", "section")
+        if re.fullmatch(r"\d+(?:\.\d+)*", _base(section))
+    ]
+    inside = [pk for pk, at in held if any(a <= at and at[: len(b)] <= b for a, b in spans)]
+    return list(rows.filter(pk__in=inside))
+
+
+def _named_by(words: str, base: str, at: int, rows) -> tuple[list, list]:
+    """(the passages ``words`` takes its homes from, those that only mention its exhibit)."""
     found = []
-    base, words, at = _base(p.section or ""), text, p.position
-    for _step in range(4):
-        such = _SUCH_A_HOME.search(words)
-        alone = such and not re.search(rf"\b{_KIND_OF_HOME}\b", words[: such.start()], re.I)
-        if not (alone or _LEANS_BACK.search(words)):
-            break
+    such = _SUCH_A_HOME.search(words)
+    alone = such and not re.search(rf"\b{_KIND_OF_HOME}\b", words[: such.start()], re.I)
+    if alone or _LEANS_BACK.search(words):
         before = list(rows.filter(position__lt=at).order_by("-position")[:60])
         last = next((r for r in before if _base(r.section or "") != base), None)
-        if last is None:
-            break
-        base = _base(last.section or "")
-        said = [r for r in before if _base(r.section or "") == base]
-        found += said
-        words, at = "\n".join(r.text for r in said), min(r.position for r in said)
-    for numbers in _HOMES_OF_SECTION.findall(text):
-        for number in re.findall(r"\d+(?:\.\d+)*", numbers):
-            said = rows.filter(section__startswith=number)
-            found += [r for r in said if _base(r.section) == number]
-    for exhibit in set(_HOMES_OF_EXHIBIT.findall(text)):
-        found += rows.filter(text__icontains=exhibit)[:20]
-    for first, number, kind in set(_NAMED_KIND.findall(text)):
+        if last is not None:
+            found += [r for r in before if _base(r.section or "") == _base(last.section or "")]
+    for numbers in _HOMES_OF_SECTION.findall(re.sub(r"\s+", " ", words)):
+        found += _of_sections(numbers, rows)
+    beside = []
+    for exhibit in {e.lower() for e in _HOMES_OF_EXHIBIT.findall(words)}:
+        for r in rows.filter(text__icontains=exhibit)[:20]:
+            own = r.text.strip().lower().startswith(exhibit)
+            (found if own else beside).append(r)
+    for first, number, kind in set(_NAMED_KIND.findall(words)):
         name = f"{first}{number} {kind}"
         if first.lower() not in _NO_NAME.split():
             said = rows.filter(text__icontains=name)[:20]
             found += [r for r in said if _gives_the_name(r.text, name)]
-    return found
+    return found, beside
+
+
+def _leans_on(text: str, p, rows) -> list:
+    """The passages that say which homes ``text`` is about, when it doesn't say so itself: "On
+    those lots" means the section before it. Those passages may lean on others in turn ("the
+    lots in Section 4.2", which are "the lots in Section 4.1"), so they are followed to the end,
+    each section once (D-SMS-PLAIN)."""
+    found: dict = {}
+    todo = [(text, _base(p.section or ""), p.position)]
+    while todo:
+        said, beside = _named_by(*todo.pop(), rows)
+        sections: dict = {}
+        for r in said:
+            if r.pk not in found:
+                found[r.pk] = r
+                sections.setdefault(_base(r.section or ""), []).append(r)
+        for r in beside:
+            found.setdefault(r.pk, r)
+        for base, parts in sections.items():
+            todo.append(("\n".join(r.text for r in parts), base, min(r.position for r in parts)))
+    return list(found.values())
+
+
+def source_that_names(quotes: list, names) -> Quote | None:
+    """The first source that ``names`` is true of, its whole section read."""
+    from community.models import AssistantPassage
+
+    for quote in quotes:
+        if names(quote.label) or names(quote.text):
+            return quote
+        for p in AssistantPassage.objects.filter(label=quote.label, url=quote.url)[:5]:
+            if any(names(text) for text in _whole_sections([p])):
+                return quote
+    return None
 
 
 def _whole_sections(passages: list, *, without=None) -> list[str]:
@@ -2702,6 +2758,17 @@ def from_what_names_no_home(question: str, *, actor, names, mine) -> Answer | No
     names, mine = functools.cache(names), functools.cache(mine)  # each reads the register
     known: dict = {}
 
+    def unknown(p) -> bool:
+        """An amendment kept by the owners' vote has no document to look in, and its lot numbers
+        are taken out before it is stored: which homes it means can't be told here."""
+        return p.kind == "amendment" and p.document_id is None and leans(p.text)
+
+    def leans(text: str) -> bool:
+        text = re.sub(r"\s+", " ", text)
+        return REMOVED in text or any(
+            said.search(text) for said in (_LEANS_BACK, _HOMES_OF_SECTION, _HOMES_OF_EXHIBIT)
+        )
+
     def alone(p) -> bool:
         if ("alone", p.pk) not in known:
             known["alone", p.pk] = _stands_alone(p, names, mine)
@@ -2709,7 +2776,9 @@ def from_what_names_no_home(question: str, *, actor, names, mine) -> Answer | No
 
     def fits(p) -> bool:
         if p.pk not in known:
-            known[p.pk] = not any(names(text) for text in _whole_sections([p], without=alone))
+            known[p.pk] = not unknown(p) and not any(
+                names(text) for text in _whole_sections([p], without=alone)
+            )
         return known[p.pk]
 
     found = find(clean, 2 * MAX_PASSAGES, scope=allowed(actor, None, by_text=True))
@@ -2720,7 +2789,7 @@ def from_what_names_no_home(question: str, *, actor, names, mine) -> Answer | No
     families = {family(p) for p in passages} - {""}
     every = [p for p in changes if family(p) in families]  # also the ones not sent
     missing = [p for p in [*found, *passages, *every] if not fits(p)]
-    if any(mine(text) for p in missing for text in _whole_sections([p])):
+    if any(unknown(p) or any(map(mine, _whole_sections([p]))) for p in missing):
         return None
     missing = [p for p in missing if family(p)]
     items = {p.section for p in missing if p.kind != "amendment" and alone(p)}
