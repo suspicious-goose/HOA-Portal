@@ -49,7 +49,7 @@ _UNIT = (
     r"years?|hours?|minutes?|times?|am|pm|a\.m|p\.m|people|persons?|dogs?|cats?|pets?|chickens?|"
     r"cars?|vehicles?|trucks?|trees?|sheds?|windows?|doors?|signs?|questions?|things?|payments?|"
     r"meetings?|events?|votes?|news|announcements?|requests?|violations?|charges?|dollars?|owners?|"
-    r"homes|houses|lots|seats?|members?|by\s+\d+|of\s+(?:my|the|\d)|and\s+up|or\s+(?:more|less)|"
+    r"homes|houses|lots|seats?|members?|amendments?|by\s+\d+|of\s+(?:my|the|\d)|and\s+up|or\s+(?:more|less)|"
     r"more)\b)"
 )
 
@@ -105,6 +105,12 @@ _MATTER = (
     r"violations?|fine[sd]?|owe[sd]?|balance|approved|granted|denied|liens?|hearings?|appeals?|"
     r"easements?|foreclosure|delinquent|complaints?|dues|late|behind|overdue|unpaid|waivers?)"
 )
+# "L7", "Exempt: 212"; and "Lot 12: approved; 7: denied", read where homes are named.
+_SHORT = re.compile(
+    rf"\bL[- ]?\d{{1,3}}\b|(?i:\b(?:exempt\w*|excluded|excepted|{_MATTER}):\s*\d{{1,4}}\b"
+    rf"(?![.:/]\d|{_UNIT}))"
+)
+_ONE_MORE = re.compile(r"[;\n]\s*\d{1,4}[a-z]?\s*:\s+[a-z]", re.I)
 # "#7", "number 7", "no. 7" without what it counts; only after ``_COUNTED`` is out.
 _BARE = re.compile(r"(?:#|\bnumbers?\b|\bnos?\.)\s*[a-z]?\d", re.I)
 # Numbers that name no home: rules, requests, years, dates, times, amounts.
@@ -276,7 +282,8 @@ def _people(user, mine, *, board: bool) -> tuple[list[tuple[str, bool]], set[str
             for name in names:
                 name = " ".join((name or "").split())
                 if name and pk in home:
-                    ours |= {w.lower() for w in _NAME.findall(_fold(name))}
+                    words = {w.lower() for w in _NAME.findall(_fold(name))}
+                    ours |= words | {half for w in words for half in w.split("-")}
                 elif name:
                     people.add((name, pk in seats))
     return sorted(people), ours
@@ -307,9 +314,26 @@ def _street(address: str) -> tuple[str, str]:
     return words[0], " ".join(name)
 
 
-def _without_own(user, text: str) -> str:
+# Before a street's kind these make no street's name: "lot 12 may place a shed".
+_NO_STREET = (
+    "may|can|could|is|are|was|were|be|has|have|had|will|would|should|must|do|does|did|get|gets|put|"
+    "need|needs|want|wants|near|about|from|with|add|build|plant|install|owe|owes|pay|back|front|side"
+)
+
+
+def _then_a_street(streets: set[str]) -> re.Pattern:
+    """What makes the person's own number another home's: "home 5" and then "Birch Court"."""
+    from community import assistant
+
+    word = rf"(?!(?:{_NO_STREET}|{assistant._NOT_A_STREET_NAME})\b)[a-z][a-z'-]*"
+    known = "".join(rf"|{re.escape(name)}\b" for name in sorted(filter(None, streets)))
+    return re.compile(rf"[\s,]+(?:(?:{word}\s+){{1,2}}(?:{assistant.STREET_WORDS})\b{known})", re.I)
+
+
+def _without_own(user, text: str, *, known: bool = False) -> str:
     """The person's own lots and addresses out (the home they rent too), so what is left names
-    another home. The short form ("1 alpha") only when no other home could be meant by it."""
+    another home. The short form ("1 alpha") only when no other home could be meant by it.
+    ``known``, for what goes out: also read by the streets on the register."""
     from community import assistant, assistant_board
 
     mine = own_lots(user, rented=True)
@@ -332,10 +356,14 @@ def _without_own(user, text: str) -> str:
             )
         text = re.sub(rf"(?<![\w-])(?:{'|'.join(forms)})(?![\w-])", "my home", text, flags=re.I)
     numbers = {number for number, _address in mine.values()}
+    here = {_street(address)[1] for _number, address in mine.values()}
+    elsewhere = _then_a_street({name for _house, name in others} - here if known else set())
 
     def own(found: re.Match) -> str:
         """Their lots, one or a list; a list that holds one more stays as it is."""
         said = {int(n) for n in re.findall(r"\d+", found.group(1))}
+        if elsewhere.match(found.string, found.end()):
+            return found.group(0)
         return "my home" if said <= numbers else found.group(0)
 
     text = _LOTS.sub(own, text)
@@ -344,7 +372,7 @@ def _without_own(user, text: str) -> str:
         text = re.sub(
             rf"\b(?:my\s+)?(?:house|home)\s*(?:number|no\.?|#)?\s*(?:is\s+)?{re.escape(house)}\b"
             r"(?!\s*(?:,|and|&|or|-|to|through)\s*\d)",
-            "my home",
+            lambda m: m.group(0) if elsewhere.match(m.string, m.end()) else "my home",
             text,
             flags=re.I,
         )
@@ -505,12 +533,14 @@ def tells_of_another(
     from community import assistant
 
     text = _without_item_numbers(text)
-    said = _without_own(user, text)
+    said = _without_own(user, text, known=True)
     if assistant.REMOVED in said or _a_lot().search(said) or _and_more().search(said):
         return True
     if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(said) or _TABLE.search(text):
         return True
     plain = _numbers_out(said)
+    if _SHORT.search(plain) or (_ONE_MORE.search(said) and _OF_LOTS.search(said)):
+        return True
     if _BARE.search(plain) or (strict and re.search(r"\d", plain)):
         return True
     mine = own_lots(user)
@@ -533,7 +563,7 @@ def tells_of_another(
         kind = rf"(?:\s+(?:{assistant.STREET_WORDS})\b\.?)?"
         if re.search(
             rf"\b{number}{between}{street}\b|\b{street}{kind}{between}{number}\b(?!{_UNIT})"
-            rf"|\b{street}{kind}\s+(?:corner\s+)?(?:house|home|residence|lot)s?\b"
+            rf"|\b{street}{kind}\s+(?:corner\s+)?(?:house|home|residence|lot|parcel|propert(?:y|ie))s?\b"
             rf"|\b(?:house|home|lot|foreclosures?|variances?|hearings?)\b[^.;:]{{0,20}}\bon\s+{street}\b"
             rf"|\b{re.escape(house)}{between}{re.escape(name.split()[0])}\b"
             rf"|\b{re.escape(house[:-1])}[\s-]*{re.escape(house[-1:])}{between}{street}\b",
@@ -553,6 +583,7 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
     seen: set[str] = set()
     for name, known in people:
         parts = [w for w in _NAME.findall(_fold(name)) if len(w) >= 2]
+        halves = [w for part in parts if "-" in part for w in part.split("-") if len(w) >= 3]
         parts = [w for w in parts if w.lower().replace("'", "") in low]
         if len(parts) >= 2 and not known:
             first, last = _spelled(parts[0]), _spelled(parts[-1])
@@ -560,7 +591,7 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
                 rf"\b(?:{first}\s+(?:\w+\.?\s+){{0,2}}?{last}|{last},\s*{first})\b", said, re.I
             ):
                 return True
-        for word in parts:
+        for word in [*parts, *halves]:
             key = word.lower()
             if (key, known) in seen:
                 continue
@@ -624,10 +655,11 @@ def _spelled(word: str) -> str:
     return re.escape(word).replace("'", "'?")
 
 
-def sole_holder(user, number: str) -> bool:
+def sole_holder(user, number: str, *, alone: bool = False) -> bool:
     """Whether what goes to ``number`` reaches only people of this login's own homes, as far as
     the portal knows: the login that proved the number last, and nobody else there with another
-    home. Otherwise no one's records are texted to it."""
+    home. Otherwise no one's records are texted to it. ``alone``, for what is private within a
+    home too (their requests, D184): nobody else there at all."""
     from community.models import ContactProfile
 
     with system_access("text: whose phone"):
@@ -639,9 +671,12 @@ def sole_holder(user, number: str) -> bool:
         people = [row.person.user for row in rows if row.person.user_id]
     if not people or people[0].pk != user.pk:
         return False
+    if alone and len(people) > 1:
+        return False
     return all(_homes(other) == _homes(user) for other in people[1:])
 
 
-def _homes(user) -> frozenset:
+def _homes(user) -> tuple:
+    """Whose account it is counts: a tenant gets nothing of the owner's."""
     roles = policy.roles_for(user)
-    return roles.account_lot_ids | roles.tenant_lot_ids
+    return frozenset(roles.account_lot_ids), frozenset(roles.tenant_lot_ids)

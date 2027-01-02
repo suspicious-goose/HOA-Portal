@@ -612,6 +612,14 @@ def test_a_rule_goes_out(register, words):
 
 
 PASSAGES = [
+    "Home 1 Birch Court was fined $100.",
+    "Home 1 Birch was fined $100.",
+    "Lot 12 Orchard Way was approved.",
+    "House 1, Willow Bend Lane, is behind on dues.",
+    "Lot 12: approved; 7: denied.",
+    "L7 is exempt from the fence rule.",
+    "Exempt: 212",
+    "The Orchard Way property was granted a variance.",
     "Contact Karen O'Malley about violations. Karen O'Malley's fence violation was fined.",
     "Lots subject to a drainage easement along the rear lot line: 7, 9, 15 and 22.",
     "Lots subject to a drainage easement along the rear lot line are 7, 9, 15 and 22.",
@@ -678,6 +686,9 @@ def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(regist
 
 
 ORDINARY = [
+    "Lot 12 may place a shed in the back yard.",
+    "Home 1 was approved.",
+    "Amendments 2026: Amendment ballot (binding), 2 amendments, vote by January 9, 2027",
     "Homes may be 1,800 to 2,400 square feet.",
     "For driveways, 10 to 20 feet is allowed.",
     "Notice of an owners' meeting (\u00a7 5308(a): 10 to 60 days ahead) is mailed.",
@@ -956,3 +967,44 @@ def test_a_home_sold_while_the_answer_is_made_is_not_told(on, next_door, fake, p
         sms_helper.poll()
     said = _said(fake)
     assert "$" not in said and "Sign in to see it" in said
+
+
+@pytest.mark.parametrize("question", ["What does home 1 Birch Court owe?", "lot 12 Orchard Way?"])
+def test_their_own_number_on_another_street_is_another_home(register, question):
+    assert own_home.names_another(None, question)
+
+
+def test_their_own_number_alone_is_their_home(register):
+    for question in ("What does home 1 owe?", "can lot 12 place a shed", "lot 12 balance"):
+        assert not own_home.names_another(None, question), question
+
+
+def test_half_of_a_double_surname_is_a_name(on, next_door):
+    with system_access("t"):
+        person = next_door["owner"].person
+        person.display_name = person.legal_name = "Ines Lopez-Garza"
+        person.save()
+    for words in ("Ms. Lopez was fined.", "Garza's appeal is on Monday."):
+        assert own_home.tells_of_another(on["owner"], words), words
+
+
+def test_requests_stay_off_a_phone_two_people_of_one_home_share(on, fake, phone):
+    """Private within the home (D184); the home's balance is not."""
+    partner = make_member(lots=[on["lot"]])
+    with system_access("t"):
+        mine = ContactProfile.objects.get(person=on["owner"].person)
+        profile, _ = ContactProfile.objects.get_or_create(person=partner.person)
+        profile.sms_number = mine.sms_number
+        profile.sms_verified_at = mine.sms_verified_at - timedelta(days=1)
+        profile.save()
+    assert own_home.sole_holder(on["owner"], mine.sms_number)
+    assert not own_home.sole_holder(on["owner"], mine.sms_number, alone=True)
+
+
+def test_a_text_reads_only_what_every_owner_may(on):
+    """A board member without a home has no switch to Board Mode: still no board guides."""
+    with mock.patch("community.assistant_mine.board_side", return_value=True):
+        assert assistant.allowed(on["board"], None)["settings"]
+        scope = assistant.allowed(on["board"], None, by_text=True)
+    assert not scope["settings"] and not scope["approvals"] and not scope["manuals"]
+    assert set(scope["guides"]) <= {assistant.GUIDE_SLUG}

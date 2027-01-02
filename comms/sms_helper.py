@@ -270,7 +270,7 @@ def _for_this_person(answer, user, question: str, number: str) -> None:
     instead = ""
     if own_home.asks_elsewhere(user, question) or (of_a_home and own_home.asks_of_others(question)):
         instead = "home"
-    elif of_a_home and not own_home.sole_holder(user, number):
+    elif of_a_home and not own_home.sole_holder(user, number, alone=mine.intent == "my_requests"):
         instead = "shared"
     if instead:  # what the documents say about the question still goes out
         answered = answer.outcome == "answered"

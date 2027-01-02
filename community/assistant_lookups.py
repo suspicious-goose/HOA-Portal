@@ -268,7 +268,8 @@ def open_votes(user, request, question: str = "", *, owners_only: bool = False) 
     rows = [r for r in voting_views._rows(user, shown, False) if r["bucket"] == "open"]
     if owners_only:
         rows = [r for r in rows if not getattr(r["target"], "committee_id", None)]
-    rows.sort(key=lambda r: not r["waiting"])
+    if not owners_only:  # in a text the order would hint at whether this person voted
+        rows.sort(key=lambda r: not r["waiting"])
     out = Mine("open_votes", "Open votes and surveys")
     for r in rows[:MAX_LINES]:
         # A text says nothing of whether this person voted or answered: others may read it.

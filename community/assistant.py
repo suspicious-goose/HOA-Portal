@@ -1525,14 +1525,14 @@ def learn_synonyms(now=None) -> int:
     return made
 
 
-def allowed(user, request=None) -> dict:
+def allowed(user, request=None, *, by_text: bool = False) -> dict:
     """What this person's answers may come from (release B): the Help guides
     they may open (only the owners' guide in a board member's homeowner
     view), every adopted document, and the settings in the board view of the
-    board and the manager."""
+    board and the manager. ``by_text``: what every owner may read, whoever asks."""
     from community import guides
 
-    board_view = assistant_mine.board_side(user, request)
+    board_view = not by_text and assistant_mine.board_side(user, request)
     slugs = [
         s
         for s in guides.SLUGS
@@ -2592,7 +2592,7 @@ def ask(
     ensure_library()
     clean = scrub(typed)
     audience = _audience(actor)
-    scope = allowed(actor, request)
+    scope = allowed(actor, request, by_text=by_text)
     passages = with_amendments(find(clean, scope=scope))
     # The step-by-step how-tos: the AI picks from their titles, the portal shows their steps.
     asks_how = howtos.asks_how(clean)

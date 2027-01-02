@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68554
+# highest issued: UNIT-68571
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -31990,3 +31990,20 @@ UNIT-67951: "comms/tests/test_inbox_views_090.py::test_the_last_sort_is_kept_for
 UNIT-67952: "comms/tests/test_inbox_views_090.py::test_one_persons_sort_never_changes_anothers"
 UNIT-67953: "comms/tests/test_inbox_views_090.py::test_searching_or_changing_the_view_is_not_choosing_a_sort"
 UNIT-67954: "comms/tests/test_inbox_views_090.py::test_reply_due_soonest_leaves_lists_where_nothing_is_due"
+UNIT-68555: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Home 1 Birch Court was fined $100.]"
+UNIT-68556: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Home 1 Birch was fined $100.]"
+UNIT-68557: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot 12 Orchard Way was approved.]"
+UNIT-68558: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[House 1, Willow Bend Lane, is behind on dues.]"
+UNIT-68559: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot 12: approved; 7: denied.]"
+UNIT-68560: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[L7 is exempt from the fence rule.]"
+UNIT-68561: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt: 212]"
+UNIT-68562: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The Orchard Way property was granted a variance.]"
+UNIT-68563: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Lot 12 may place a shed in the back yard.]"
+UNIT-68564: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Home 1 was approved.]"
+UNIT-68565: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Amendments 2026: Amendment ballot (binding), 2 amendments, vote by January 9, 2027]"
+UNIT-68566: "comms/tests/test_own_home.py::test_their_own_number_on_another_street_is_another_home[What does home 1 Birch Court owe?]"
+UNIT-68567: "comms/tests/test_own_home.py::test_their_own_number_on_another_street_is_another_home[lot 12 Orchard Way?]"
+UNIT-68568: "comms/tests/test_own_home.py::test_their_own_number_alone_is_their_home"
+UNIT-68569: "comms/tests/test_own_home.py::test_half_of_a_double_surname_is_a_name"
+UNIT-68570: "comms/tests/test_own_home.py::test_requests_stay_off_a_phone_two_people_of_one_home_share"
+UNIT-68571: "comms/tests/test_own_home.py::test_a_text_reads_only_what_every_owner_may"
