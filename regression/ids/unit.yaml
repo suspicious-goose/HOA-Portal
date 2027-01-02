@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-68571
+# highest issued: UNIT-68588
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -32007,3 +32007,20 @@ UNIT-68568: "comms/tests/test_own_home.py::test_their_own_number_alone_is_their_
 UNIT-68569: "comms/tests/test_own_home.py::test_half_of_a_double_surname_is_a_name"
 UNIT-68570: "comms/tests/test_own_home.py::test_requests_stay_off_a_phone_two_people_of_one_home_share"
 UNIT-68571: "comms/tests/test_own_home.py::test_a_text_reads_only_what_every_owner_may"
+UNIT-68572: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Status by lot\\n1. approved\\n2. denied\\n3. approved]"
+UNIT-68573: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Exempt homes\\n1. approved\\n2. denied]"
+UNIT-68574: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot 12 approved; 7 denied.]"
+UNIT-68575: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The fence at lot 12 was approved; 7 was denied.]"
+UNIT-68576: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot 12: approved; 7 - denied]"
+UNIT-68577: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Lot 12: approved; 7: $50 fine]"
+UNIT-68578: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[For the violation by O'Malley, contact Karen O'Malley about payment.]"
+UNIT-68579: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[Contact Karen O'Malley about O'Malley's fence.]"
+UNIT-68580: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The property on Orchard Way was fined.]"
+UNIT-68581: "comms/tests/test_own_home.py::test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal[The parcel at Orchard Way was fined.]"
+UNIT-68582: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Fences: 4 to 6 feet.]"
+UNIT-68583: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Sheds: 10 x 12 feet.]"
+UNIT-68584: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Hearing: 7 to 9 pm.]"
+UNIT-68585: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Late: 15 calendar days after the due date.]"
+UNIT-68586: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[Driveways: 3 parking spaces.]"
+UNIT-68587: "comms/tests/test_own_home.py::test_ordinary_sentences_of_a_document_go_out[For questions about fines, please contact Karen O'Malley about payment.]"
+UNIT-68588: "comms/tests/test_own_home.py::test_the_communitys_own_name_is_no_street"

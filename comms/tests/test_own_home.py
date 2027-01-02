@@ -612,6 +612,16 @@ def test_a_rule_goes_out(register, words):
 
 
 PASSAGES = [
+    "Status by lot\n1. approved\n2. denied\n3. approved",
+    "Exempt homes\n1. approved\n2. denied",
+    "Lot 12 approved; 7 denied.",
+    "The fence at lot 12 was approved; 7 was denied.",
+    "Lot 12: approved; 7 - denied",
+    "Lot 12: approved; 7: $50 fine",
+    "For the violation by O'Malley, contact Karen O'Malley about payment.",
+    "Contact Karen O'Malley about O'Malley's fence.",
+    "The property on Orchard Way was fined.",
+    "The parcel at Orchard Way was fined.",
     "Home 1 Birch Court was fined $100.",
     "Home 1 Birch was fined $100.",
     "Lot 12 Orchard Way was approved.",
@@ -686,6 +696,12 @@ def test_a_list_of_lots_or_a_board_members_own_matter_stays_in_the_portal(regist
 
 
 ORDINARY = [
+    "Fences: 4 to 6 feet.",
+    "Sheds: 10 x 12 feet.",
+    "Hearing: 7 to 9 pm.",
+    "Late: 15 calendar days after the due date.",
+    "Driveways: 3 parking spaces.",
+    "For questions about fines, please contact Karen O'Malley about payment.",
     "Lot 12 may place a shed in the back yard.",
     "Home 1 was approved.",
     "Amendments 2026: Amendment ballot (binding), 2 amendments, vote by January 9, 2027",
@@ -1008,3 +1024,8 @@ def test_a_text_reads_only_what_every_owner_may(on):
         scope = assistant.allowed(on["board"], None, by_text=True)
     assert not scope["settings"] and not scope["approvals"] and not scope["manuals"]
     assert set(scope["guides"]) <= {assistant.GUIDE_SLUG}
+
+
+def test_the_communitys_own_name_is_no_street(register):
+    assert not own_home.tells_of_another(None, "Lot 12, Oak Creek Farms: no violations.")
+    assert own_home.tells_of_another(None, "Lot 12, Oak Creek Lane: no violations.")

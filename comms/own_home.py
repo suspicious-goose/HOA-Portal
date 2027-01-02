@@ -19,8 +19,11 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from django.conf import settings
+
 from core import policy
 from core.scoping import system_access
+from core.site_name import short_name
 
 REFUSAL = (
     "By text I answer only about your own home and the community, never about another home or "
@@ -110,7 +113,7 @@ _SHORT = re.compile(
     rf"\bL[- ]?\d{{1,3}}\b|(?i:\b(?:exempt\w*|excluded|excepted|{_MATTER}):\s*\d{{1,4}}\b"
     rf"(?![.:/]\d|{_UNIT}))"
 )
-_ONE_MORE = re.compile(r"[;\n]\s*\d{1,4}[a-z]?\s*:\s+[a-z]", re.I)
+_ONE_MORE = re.compile(r";\s*(?:(?:and|but|or)\s+)?#?\d{1,4}[a-z]?\b(?![.:/]\d)", re.I)
 # "#7", "number 7", "no. 7" without what it counts; only after ``_COUNTED`` is out.
 _BARE = re.compile(r"(?:#|\bnumbers?\b|\bnos?\.)\s*[a-z]?\d", re.I)
 # Numbers that name no home: rules, requests, years, dates, times, amounts.
@@ -322,12 +325,18 @@ _NO_STREET = (
 
 
 def _then_a_street(streets: set[str]) -> re.Pattern:
-    """What makes the person's own number another home's: "home 5" and then "Birch Court"."""
+    """What makes the person's own number another home's: "home 5" and then "Birch Court"; the
+    community's own name ("Oak Creek Farms") is no street."""
     from community import assistant
 
     word = rf"(?!(?:{_NO_STREET}|{assistant._NOT_A_STREET_NAME})\b)[a-z][a-z'-]*"
     known = "".join(rf"|{re.escape(name)}\b" for name in sorted(filter(None, streets)))
-    return re.compile(rf"[\s,]+(?:(?:{word}\s+){{1,2}}(?:{assistant.STREET_WORDS})\b{known})", re.I)
+    names = {re.sub(r"(?i)\s+HOA$", "", _fold(n)) for n in (settings.SITE_NAME, short_name())}
+    ours = "|".join(re.escape(name) for name in names if name) or "(?!)"
+    return re.compile(
+        rf"[\s,]+(?!(?:{ours})\b)(?:(?:{word}\s+){{1,2}}(?:{assistant.STREET_WORDS})\b{known})",
+        re.I,
+    )
 
 
 def _without_own(user, text: str, *, known: bool = False) -> str:
@@ -493,8 +502,7 @@ def _without_item_numbers(text: str) -> str:
         for found in re.finditer(mark, text):
             # "HOMES (1) and (2)": the homes' own numbers; not "1. Maintain the home\n2. Mow".
             before = text[: found.start(1)].removesuffix("(")
-            on_a_new_line = mark is marks[0] and "\n" in before[len(before.rstrip()) :]
-            if not run and not on_a_new_line and _A_HOME_BEFORE.search(before):
+            if not run and _A_HOME_BEFORE.search(before):
                 continue
             if int(found.group(1)) == len(run) + 1:
                 run.append(found)
@@ -539,7 +547,8 @@ def tells_of_another(
     if re.search(_ORDINAL_LOT, said, re.I) or _lists_lots(said) or _TABLE.search(text):
         return True
     plain = _numbers_out(said)
-    if _SHORT.search(plain) or (_ONE_MORE.search(said) and _OF_LOTS.search(said)):
+    bare = _numbers_out(_ONE_RANGE.sub(" ", _CITED.sub(" ", said)))
+    if _SHORT.search(bare) or (_ONE_MORE.search(bare) and _OF_LOTS.search(said)):
         return True
     if _BARE.search(plain) or (strict and re.search(r"\d", plain)):
         return True
@@ -564,7 +573,8 @@ def tells_of_another(
         if re.search(
             rf"\b{number}{between}{street}\b|\b{street}{kind}{between}{number}\b(?!{_UNIT})"
             rf"|\b{street}{kind}\s+(?:corner\s+)?(?:house|home|residence|lot|parcel|propert(?:y|ie))s?\b"
-            rf"|\b(?:house|home|lot|foreclosures?|variances?|hearings?)\b[^.;:]{{0,20}}\bon\s+{street}\b"
+            rf"|\b(?:house|home|lot|residence|parcel|property|foreclosures?|variances?|hearings?)\b"
+            rf"[^.;:]{{0,20}}\b(?:on|at|in)\s+{street}\b"
             rf"|\b{re.escape(house)}{between}{re.escape(name.split()[0])}\b"
             rf"|\b{re.escape(house[:-1])}[\s-]*{re.escape(house[-1:])}{between}{street}\b",
             said,
@@ -607,10 +617,13 @@ def _names_someone(user, mine, said: str, *, board: bool, strict: bool) -> bool:
                 return True
             if known:  # a board member's name, unless it is about their own home
                 general = (
-                    r"(?:^|[.;:?!\n]\s*)(?:for\s+[\w ]+,\s*)?(?:please\s+|you\s+(?:can|may)\s+)?"
+                    r"(?:^|[.;:?!\n]\s*)"
+                    r"(?:for\s+(?:questions|help|details|more|information)\b[\w ]*,\s*)?"
+                    r"(?:please\s+|you\s+(?:can|may)\s+)?"
                 )
                 general += rf"contact\s+(?:\w+\s+)?{w}(?:\s+[\w'-]+)?\s+(?:about|with|for|on)\s+"
-                general += r"(?!(?:the|her|his|their|a|an)\b)\w+"
+                theirs = "|".join(map(_spelled, parts))
+                general += rf"(?!(?:the|her|his|their|a|an|{theirs})\b)\w+"
                 rest = re.sub(general, ". ", said, flags=re.I)  # only these words are cleared
                 if re.search(
                     rf"\b{w}(?:'s|s')?\b[^.;\n]{{0,60}}\b{_MATTER}\b|"

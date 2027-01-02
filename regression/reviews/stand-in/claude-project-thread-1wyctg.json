@@ -1,7 +1,7 @@
 {
  "branch": "claude/project-thread-1wyctg",
- "reviewed_commit": "6d198314a76eb95cd13401b86bf78df5a74676c7",
- "reviewed_at": "2027-01-02 17:54 UTC",
+ "reviewed_commit": "15ffcab74ffb3c2e2a1bdad7c63d530f606cd7b1",
+ "reviewed_at": "2027-01-02 18:31 UTC",
  "reviewer": "stand-in",
  "status": "done",
  "passes": 2,
@@ -791,6 +791,60 @@
    "title": "'Please contact X about violations' is held back",
    "file": "comms/own_home.py",
    "line": 564,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1201",
+   "severity": "medium",
+   "title": "A table of lots numbered from 1 under a heading that ends in 'lot' or 'homes' loses its numbers and goes out",
+   "file": "comms/own_home.py",
+   "line": 496,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1202",
+   "severity": "medium",
+   "title": "The texter's own lot and then another by its bare number after a semicolon goes out",
+   "file": "comms/own_home.py",
+   "line": 542,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1203",
+   "severity": "low",
+   "title": "The words cleared before 'contact X' can be the fact about X's own home",
+   "file": "comms/own_home.py",
+   "line": 610,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1204",
+   "severity": "low",
+   "title": "'The property on Orchard Way' goes out where 'the Orchard Way property' is held",
+   "file": "comms/own_home.py",
+   "line": 567,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1221",
+   "severity": "low",
+   "title": "Ordinary limits after 'Fences:', 'Sheds:' or 'Dues:' now become a link",
+   "file": "comms/own_home.py",
+   "line": 109,
+   "outcome": "fixed",
+   "note": "fixed before the release, with tests"
+  },
+  {
+   "id": "SIR-1222",
+   "severity": "low",
+   "title": "The community's own name after the texter's lot reads as another home's street",
+   "file": "comms/own_home.py",
+   "line": 328,
    "outcome": "fixed",
    "note": "fixed before the release, with tests"
   }
